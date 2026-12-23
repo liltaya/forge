@@ -27,4 +27,6 @@ def test_relative_links_resolve(path: Path) -> None:
 def test_every_decision_has_a_status() -> None:
     text = (ROOT / "planning" / "DECISIONS.md").read_text(encoding="utf-8")
     for section in re.split(r"^## ", text, flags=re.MULTILINE)[1:]:
-        assert re.search(r"^(Accepted|Proposed)", section, flags=re.MULTILINE), section[:40]
+        assert re.search(r"^(Accepted|Proposed)", section, flags=re.MULTILINE), section[
+            :40
+        ]
