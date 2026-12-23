@@ -86,10 +86,11 @@ export function Faults({ equipment }: { equipment: string }) {
             {offered.map((fault) => <option key={fault.id} value={fault.id}>{fault.name}</option>)}
           </select>
         </label>
-        <label>
+        {/* A link is up or down, so only the other faults have a severity. */}
+        {chosen.id !== 'communication_loss' && <label>
           Severity <output>{severity} %</output>
           <input type="range" min={10} max={100} step={10} value={severity} onChange={(event) => setSeverity(Number(event.target.value))} />
-        </label>
+        </label>}
         <p className="hint">{chosen.mechanism}. Builds up over {duration(30)}.</p>
         <button type="submit">Inject fault</button>
         {error && <p className="error" role="alert">{error}</p>}

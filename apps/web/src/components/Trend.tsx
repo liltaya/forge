@@ -6,11 +6,10 @@ const POINTS = 180;
 /** Small line of the latest readings, with the warning limit if it is near. */
 export function Trend({ signal, width = 120, height = 28 }: { signal: string; width?: number; height?: number }) {
   const entry = useLive((state) => state.signals.get(signal));
-  const seq = useLive((state) => state.readings?.seq);
+  const history = useLive((state) => state.history);
 
   const drawing = useMemo(() => {
     if (!entry) return null;
-    const { history } = useLive.getState();
     const values = history.values.slice(-POINTS);
     const points = history.t.slice(-POINTS).map((time, i) => [time, values[i]?.[entry.index] ?? null] as const);
     const known = points.flatMap(([, value]) => (value === null ? [] : [value]));
@@ -40,9 +39,7 @@ export function Trend({ signal, width = 120, height = 28 }: { signal: string; wi
       dot: last[1] === null ? null : [x(last[0]), y(last[1])],
       limit: limit === undefined || limit === null ? null : y(limit),
     };
-    // Redrawn when the numbers next to it change.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [entry, seq, width, height]);
+  }, [entry, history, width, height]);
 
   return (
     <svg className="trend" width={width} height={height} viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="xMinYMid meet" aria-hidden="true">

@@ -42,5 +42,5 @@ export const VIEWPOINT: Record<EquipmentId, Vec> = {
   'T-401': [0.6, 2.1, 3.0],
 };
 
-export const HOME = { position: [12.4, 6.1, 9.9] as Vec, target: [5.75, 0.75, -1.75] as Vec };
+export const HOME = { position: [13.0, 6.3, 10.5] as Vec, target: [5.95, 1.0, -1.85] as Vec };
 export const ISO = { position: [25.1, 21.2, 17.6] as Vec, target: [4.75, 1.25, -2.75] as Vec };

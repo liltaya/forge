@@ -51,7 +51,6 @@ export function Telemetry() {
     const timer = window.setTimeout(load, 120);
     return () => { live = false; window.clearTimeout(timer); };
     // `now` is sampled through `tick`.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session, chosen, span, zoom, other, tick]);
 
   const toggle = (id: string) =>

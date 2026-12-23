@@ -37,12 +37,15 @@ export default function Stage({ id, explode }: { id: EquipmentId; explode: numbe
   );
 }
 
+// Tall machines and moving arms need a wider view than the overview preset.
+const ROOM: Partial<Record<EquipmentId, number>> = { 'R-201': 1.35, 'R-202': 1.35, 'CT-401': 1.25, 'T-401': 1.1 };
+
 /** Exploded parts need room, so the camera backs off with them. */
 function Framing({ id, explode }: { id: EquipmentId; explode: number }) {
   const controls = useThree((state) => state.controls) as unknown as CameraControlsImpl | null;
   useEffect(() => {
     const [x, y, z] = VIEWPOINT[id];
-    const k = 0.95 * (1 + explode * 0.55);
+    const k = (id in ROOM ? ROOM[id]! : 1) * (1 + explode * 0.32);
     const height = SIZE[id].height * (0.48 + explode * 0.12);
     void controls?.setLookAt(x * k, y * k + 0.1, z * k, 0, height, 0, true);
   }, [controls, id, explode]);

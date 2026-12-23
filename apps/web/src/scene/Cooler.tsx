@@ -1,6 +1,6 @@
 import { useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import { box, cyl, merge, torus, turned } from './geometry';
+import { box, cyl, extrude, merge, torus, turned } from './geometry';
 import { useThermalMaterial } from './materials';
 import { signalValue, useCell } from './motion';
 import { Part } from './Part';
@@ -16,6 +16,12 @@ export function Cooler() {
     blade.quadraticCurveTo(0.35, -0.13, 0.56, -0.09);
     blade.lineTo(0.57, 0.11);
     blade.quadraticCurveTo(0.32, 0.12, 0.1, 0.05);
+    // Sheet-metal deck with the round opening for the fan.
+    const deck = new THREE.Shape();
+    deck.moveTo(-0.89, -0.66).lineTo(0.89, -0.66).lineTo(0.89, 0.66).lineTo(-0.89, 0.66).closePath();
+    const opening = new THREE.Path();
+    opening.absarc(0, 0, 0.61, 0, Math.PI * 2, true);
+    deck.holes.push(opening);
     const one = () => new THREE.ExtrudeGeometry(blade, { depth: 0.008, bevelEnabled: false })
       .applyMatrix4(new THREE.Matrix4().makeRotationX(-Math.PI / 2 + 0.45));
     return {
@@ -26,10 +32,7 @@ export function Cooler() {
         box(0.07, 0.07, 1.3, [-0.85, 0.25, 0]), box(0.07, 0.07, 1.3, [0.85, 0.25, 0]),
       ]),
       hood: merge([
-        // Four strips leave the round opening for the fan.
-        box(1.78, 0.2, 0.1, [0, 1.42, 0.61]), box(1.78, 0.2, 0.1, [0, 1.42, -0.61]),
-        box(0.32, 0.2, 1.3, [-0.73, 1.42, 0]), box(0.32, 0.2, 1.3, [0.73, 1.42, 0]),
-        box(1.78, 0.02, 1.32, [0, 1.41, 0]),
+        extrude(deck, 0.2, [0, 1.52, 0], [Math.PI / 2, 0, 0]),
         turned([[0.6, 0], [0.62, 0.12], [0.66, 0.2], [0.68, 0.2], [0.64, 0], [0.6, 0]], [0, 1.62, 0], 'y', 56),
       ]),
       ends: merge([-0.8, 0.8].map((x) => box(0.03, 1.1, 1.16, [x, 0.32, 0]))),
