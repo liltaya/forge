@@ -19,16 +19,12 @@ from forge.spectrum import amplitude_spectrum
 
 MAX_CLIENTS = 8
 
-router = APIRouter(
-    prefix="/api/live",
-    tags=["live"],
-    dependencies=[Depends(require_local_request)],
-)
+router = APIRouter(prefix="/api/live", tags=["live"])
 
 
 @router.get("")
 async def state(live: Live) -> dict[str, Any]:
-    return live.frame([])
+    return await live.state()
 
 
 @router.post("/run", status_code=204)
@@ -69,7 +65,7 @@ async def act(action: Annotated[Action, Body()], live: Live) -> None:
 async def spectrum(
     live: Live,
     machine: str,
-    sample_rate: Annotated[float, Query(ge=2000, le=51200)] = 12800,
+    sample_rate: Annotated[float, Query(ge=8000, le=51200)] = 12800,
     count: Annotated[int, Query(ge=1024, le=65536)] = 8192,
 ) -> dict[str, Any]:
     """Velocity waveform and spectrum of one motor, in mm/s."""
@@ -86,7 +82,7 @@ async def spectrum(
     }
 
 
-@router.websocket("/stream")
+@router.websocket("/stream", dependencies=[Depends(require_local_request)])
 async def stream(websocket: WebSocket, live: Live) -> None:
     """Push frames until the client leaves. Anything the client sends is refused."""
     if live.clients >= MAX_CLIENTS:
@@ -101,7 +97,11 @@ async def stream(websocket: WebSocket, live: Live) -> None:
         )
         for task in unfinished:
             task.cancel()
-        await asyncio.gather(sender, receiver, return_exceptions=True)
+        # wait() does not swallow a cancellation of this handler, gather() can.
+        done, _ = await asyncio.wait({sender, receiver})
+        for task in done:
+            if not task.cancelled():
+                task.exception()  # a closed socket is the normal way to end
     with contextlib.suppress(RuntimeError, WebSocketDisconnect):
         await websocket.close(code=1008, reason="This socket only sends")
 

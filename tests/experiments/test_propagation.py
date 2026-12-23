@@ -9,7 +9,7 @@ import pytest
 from pydantic import ValidationError
 
 from forge.actions import InjectFault, Scenario, SetControls, TimedAction
-from forge.experiment import Departure, compare, propagation
+from forge.experiment import Departure, compare, propagation, run_scenario
 from forge.registry import SIGNAL_INDEX, SIGNALS
 from forge.run import Samples
 
@@ -54,6 +54,29 @@ def test_sensor_drift_stays_in_one_signal() -> None:
         scenario(InjectFault(kind="sensor_drift", target="T-401.temp"))
     )
     assert order(found) == ["T-401.temp"]
+
+
+def test_equal_runs_have_no_departures() -> None:
+    samples = run_scenario(Scenario(name="t", duration=1800)).samples
+    assert propagation(samples, samples, start=300) == ()
+
+
+def test_lost_readings_have_no_size() -> None:
+    _, _, found = compare(
+        scenario(
+            InjectFault(kind="communication_loss", target="P-401", ramp=0),
+            duration=1200,
+        )
+    )
+    assert {departure.equipment for departure in found} == {"P-401"}
+    assert {departure.change for departure in found} == {None}
+
+
+@pytest.mark.timeout(60)
+def test_times_off_the_step_grid_finish() -> None:
+    steps = (TimedAction(at=10.0005, action=SetControls(feed_interval=12)),)
+    result = run_scenario(Scenario(name="t", duration=60.0005, actions=steps))
+    assert result.samples.time[-1] == 60
 
 
 def test_a_healthy_scenario_reports_no_propagation() -> None:
@@ -103,7 +126,7 @@ def test_examples_are_valid_and_round_trip(path: Path) -> None:
     "bad",
     [
         {"name": "x", "duration": 1e9},
-        {"name": "x", "parameters": {"pump.shutoff_head": 1e6}},
+        {"name": "x", "parameters": {"loop.resistance": 1e12}},
         {"name": "x", "parameters": {"pump.colour": 1}},
         {"name": "x", "actions": [{"at": 9e3, "action": {"type": "reset_trips"}}]},
         {

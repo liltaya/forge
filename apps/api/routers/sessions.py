@@ -4,30 +4,32 @@ from __future__ import annotations
 
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, HTTPException, Query, Response
+from fastapi import Path as PathParameter
 from fastapi.responses import StreamingResponse
 
 from apps.api.dependencies import Live, Store
 from apps.api.schemas.history import EventResponse, SeriesResponse, SessionResponse
-from apps.api.security import require_local_request
-from forge.store import Series, SessionNotFoundError
+from forge.store import Series
 
-router = APIRouter(
-    prefix="/api/sessions",
-    tags=["sessions"],
-    dependencies=[Depends(require_local_request)],
-)
+router = APIRouter(prefix="/api/sessions", tags=["sessions"])
 
+MAX_ID = 2**63 - 1  # largest integer SQLite can compare with
+MAX_TIME = 10**9
+
+SessionId = Annotated[int, PathParameter(ge=1, le=MAX_ID)]
 SignalList = Annotated[
     str, Query(description="comma-separated signal ids", max_length=2000)
 ]
 
 
 def _split(value: str) -> list[str]:
-    return [name.strip() for name in value.split(",") if name.strip()]
+    names = (name.strip() for name in value.split(","))
+    return list(dict.fromkeys(name for name in names if name))
 
 
-# These run in FastAPI's thread pool because SQLite calls block.
+# These run in FastAPI's thread pool because SQLite calls block. A missing session
+# becomes a 404 in apps/api/main.py.
 
 
 @router.get("", response_model=list[SessionResponse])
@@ -38,66 +40,58 @@ def list_sessions(
 
 
 @router.get("/{session_id}", response_model=SessionResponse)
-def get_session(session_id: int, store: Store) -> dict[str, Any]:
-    try:
-        return store.get_session(session_id)
-    except SessionNotFoundError as exc:
-        raise HTTPException(status_code=404, detail="Session not found") from exc
+def get_session(session_id: SessionId, store: Store) -> dict[str, Any]:
+    return store.get_session(session_id)
 
 
 @router.delete("/{session_id}", status_code=204)
-def delete_session(session_id: int, store: Store, live: Live) -> None:
+def delete_session(session_id: SessionId, store: Store, live: Live) -> None:
     if session_id == live.session_id:
         raise HTTPException(
             status_code=409, detail="The live session cannot be deleted"
         )
-    try:
-        store.delete_session(session_id)
-    except SessionNotFoundError as exc:
-        raise HTTPException(status_code=404, detail="Session not found") from exc
+    store.delete_session(session_id)
 
 
 @router.get("/{session_id}/series", response_model=list[SeriesResponse])
 def series(
-    session_id: int,
+    session_id: SessionId,
     store: Store,
     signals: SignalList,
-    start: Annotated[int, Query(ge=0)] = 0,
-    end: Annotated[int | None, Query(ge=0)] = None,
+    start: Annotated[int, Query(ge=0, le=MAX_TIME)] = 0,
+    end: Annotated[int | None, Query(ge=0, le=MAX_TIME)] = None,
     max_points: Annotated[int, Query(ge=10, le=10000)] = 1500,
 ) -> list[Series]:
+    session = store.get_session(session_id)
+    last = end if end is not None else int(session["duration"])
     try:
-        session = store.get_session(session_id)
-        last = end if end is not None else int(session["duration"])
         return store.query(
             session_id, _split(signals), start, max(last, start), max_points=max_points
         )
-    except SessionNotFoundError as exc:
-        raise HTTPException(status_code=404, detail="Session not found") from exc
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @router.get("/{session_id}/events", response_model=list[EventResponse])
 def events(
-    session_id: int, store: Store, after: Annotated[int, Query(ge=0)] = 0
+    session_id: SessionId,
+    store: Store,
+    after: Annotated[int, Query(ge=0, le=MAX_ID)] = 0,
 ) -> list[dict[str, Any]]:
-    try:
-        return store.list_events(session_id, after=after)
-    except SessionNotFoundError as exc:
-        raise HTTPException(status_code=404, detail="Session not found") from exc
+    return store.list_events(session_id, after=after)
 
 
 @router.get("/{session_id}/export.{fmt}")
 def export(
-    session_id: int, fmt: Literal["csv", "json"], store: Store, signals: SignalList = ""
+    session_id: SessionId,
+    fmt: Literal["csv", "json"],
+    store: Store,
+    signals: SignalList = "",
 ) -> Response:
+    names = _split(signals)
     try:
-        # Building the generator checks the arguments before the first byte is sent.
-        names = _split(signals)
+        # An error after the first byte could only cut the download short.
         store.check_export(session_id, names)
-    except SessionNotFoundError as exc:
-        raise HTTPException(status_code=404, detail="Session not found") from exc
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 

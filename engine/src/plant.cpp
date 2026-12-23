@@ -240,7 +240,7 @@ Continuous Plant::derivative(
     const double pump_pressure = state.pump_loaded ? f.oil_pressure : oil.idle_pressure;
     f.load_torque[hydraulic_motor] =
         oil.displacement * pump_pressure / oil.mechanical_efficiency
-        * std::tanh(hydraulic_speed);
+        * std::tanh(hydraulic_speed / 4.0);
 
     const double q = y[coolant_flow];
     f.load_torque[pump_motor] = pump_shaft_torque(p_.pump, pump_speed, q);
@@ -255,12 +255,11 @@ Continuous Plant::derivative(
 
     // Coolant loop hydraulics.
     const double suction = p_.loop.suction_resistance * in.effects.suction_resistance;
-    f.npsh_margin =
-        npsh_available(p_.pump, p_.loop, suction, q, y[tank_temperature])
-        - npsh_required(p_.pump, pump_speed, q);
+    const double available = npsh_available(p_.pump, p_.loop, suction, q, y[tank_temperature]);
+    const double required = npsh_required(p_.pump, pump_speed, q);
+    f.npsh_margin = available - required;
     f.cavitation = cavitation_intensity(f.npsh_margin);
-    f.head = pump_head(p_.pump, pump_speed, q)
-        * (1.0 - p_.pump.cavitation_head_loss * f.cavitation);
+    f.head = pump_head(p_.pump, pump_speed, q) * surviving_head(p_.pump, available, required);
     const double weight = p_.pump.density * p_.pump.gravity;
     const double head_loss = (p_.loop.resistance + suction) * q * std::abs(q);
     d[coolant_flow] = weight * (f.head - head_loss) / p_.loop.fluid_inertia;
@@ -282,8 +281,11 @@ Continuous Plant::derivative(
     const double oil_cooler = in_series(
         2.0 * cooling.oil_cooler_conductance, 2.0 * cooling.oil_cooler_conductance * convection
     );
+    // The return flow of the hydraulic pump carries the oil through its cooler.
+    const double circulation =
+        std::clamp(hydraulic_speed / p_.machine[hydraulic_motor].motor.rated_speed, 0.0, 1.0);
     f.oil_cooler_heat = exchanger_heat(
-        oil_cooler, oil.oil_rate, cooling.oil_cooler_share * coolant_rate,
+        oil_cooler, oil.oil_rate * circulation, cooling.oil_cooler_share * coolant_rate,
         y[oil_temperature], supply
     );
     f.die_heat = body_heat(
@@ -372,7 +374,10 @@ Continuous Plant::derivative(
     const double demand = in.press_demand * open;
     d[oil_volume] = delivered - demand - f.leakage;
 
-    const double forming = p_.press.forming_efficiency * demand * f.oil_pressure;
+    // Only the pressing phase works on the billet. Closing and opening move the ram
+    // through air, and their energy ends as heat in the oil.
+    const double forming = state.press == PressPhase::pressing
+        ? p_.press.forming_efficiency * demand * f.oil_pressure : 0.0;
     const double oil_loss = oil.oil_to_air * (y[oil_temperature] - in.ambient);
     d[oil_temperature] = (f.load_torque[hydraulic_motor] * hydraulic_speed
                           - f.oil_pressure * (delivered - f.leakage - demand)
@@ -415,8 +420,10 @@ void Plant::step(PlantState& state, double dt, Method method, std::uint64_t seed
         return derivative(y, state, in, nullptr);
     });
 
-    // The billet gives up exactly the heat the die received.
-    const double heat = state.y[billet_heat] - before[billet_heat];
+    // The billet gives up exactly the heat the die received and keeps the forming
+    // work, which turns into heat inside the metal.
+    const double heat = state.y[billet_heat] - before[billet_heat]
+        - (state.y[forming_work] - before[forming_work]);
     const double heat_capacity = p_.billet.mass * p_.billet.specific_heat;
     const double decay = std::exp(-p_.billet.air_conductance * dt / heat_capacity);
     for (Billet& billet : state.billets) {

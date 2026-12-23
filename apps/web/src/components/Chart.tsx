@@ -110,7 +110,7 @@ export function Chart(props: ChartProps) {
           },
         ],
         hooks: {
-          drawClear: [(u) => drawRules(u, latest.current)],
+          drawAxes: [(u) => drawRules(u, latest.current)],
           draw: [(u) => drawMarkers(u, latest.current)],
           setSelect: [(u) => {
             if (u.select.width < 6) return;

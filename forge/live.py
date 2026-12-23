@@ -15,18 +15,18 @@ import numpy as np
 
 from forge.actions import Action
 from forge.alarms import AlarmEvent, AlarmMonitor
-from forge.run import Run, Samples, finite
+from forge.run import STEP, Run, Samples, finite
 from forge.store import TelemetryStore
 
 logger = logging.getLogger("forge.live")
 
 TICK = 0.05  # s of wall time between frames
 FLUSH_PERIOD = 1.0  # s of wall time between database writes
-SNAPSHOT_PERIOD = 300  # s of simulated time
 MAX_SPEED = 300.0  # times real time
 QUEUE_LENGTH = 4  # frames a client may fall behind
 IDLE_TIMEOUT = 120.0  # s without a client before the run pauses
-MAX_PENDING = 20_000  # rows held while the database refuses writes, about 5 MB
+MAX_PENDING = 20_000  # rows held while the database refuses writes, about 10 MB
+MAX_DURATION = 86400.0  # s of simulated time in one session, about 70 MB
 
 
 class Subscriber:
@@ -66,6 +66,7 @@ class LiveSession:
         self.sequence = 0
         self.event_count = 0
         self.lag = 0.0
+        self._owed = 0.0  # s of simulated time shorter than one step
         self.session_id = 0
         self.name = ""
         self._run: Run
@@ -81,11 +82,14 @@ class LiveSession:
         self._task = asyncio.create_task(self._loop(), name="forge-live")
 
     async def stop(self) -> None:
-        if self._task:
-            self._task.cancel()
-            await asyncio.gather(self._task, return_exceptions=True)
+        # Holding the lock means the loop is between ticks, so cancelling it cannot
+        # abandon an engine call or a write that is still running in a thread.
         async with self._lock:
+            if self._task:
+                self._task.cancel()
             await self._flush()
+        if self._task:
+            await asyncio.gather(self._task, return_exceptions=True)
 
     async def reset(
         self,
@@ -101,7 +105,8 @@ class LiveSession:
         async with self._lock:
             if self.session_id:
                 await self._flush()
-            self.session_id = await asyncio.to_thread(
+            first = await asyncio.to_thread(run.advance, 0.1)
+            session_id = await asyncio.to_thread(
                 self._store.create_session,
                 name,
                 seed=seed,
@@ -109,12 +114,14 @@ class LiveSession:
                 parameters=run.parameters,
             )
             await asyncio.to_thread(self._store.apply_retention)
+            # Nothing can fail from here on, so the switch is all or nothing.
+            self.session_id = session_id
             self.name = name
+            self.event_count = 0
             self._run = run
             self._alarms = AlarmMonitor(warm=warm)
-            self.event_count = 0
-            first = await asyncio.to_thread(run.advance, 0.1)
             self._latest = first.measured[-1]
+            self._owed = 0.0
             self._publish([])
 
     # ------------------------------------------------------------ commands
@@ -152,8 +159,9 @@ class LiveSession:
     @asynccontextmanager
     async def subscribe(self) -> AsyncIterator[Subscriber]:
         subscriber = Subscriber()
-        subscriber.put(self.frame([]))
-        self._subscribers.add(subscriber)
+        async with self._lock:
+            subscriber.put(self.frame([]))
+            self._subscribers.add(subscriber)
         self._last_seen = time.monotonic()
         try:
             yield subscriber
@@ -162,8 +170,16 @@ class LiveSession:
             self._last_seen = time.monotonic()
 
     @property
+    def full(self) -> bool:
+        return self._run.time >= MAX_DURATION
+
+    @property
     def clients(self) -> int:
         return len(self._subscribers)
+
+    async def state(self) -> dict[str, Any]:
+        async with self._lock:
+            return self.frame([])
 
     def frame(self, events: list[tuple[float, str, Any]]) -> dict[str, Any]:
         """The newest state. `event_count` lets a client notice missed events."""
@@ -174,6 +190,7 @@ class LiveSession:
             "t": self._run.time,
             "running": self.running,
             "speed": self.speed,
+            "full": self.full,
             "lag": round(self.lag, 3),
             "values": [finite(float(value)) for value in self._latest],
             "alarms": self._alarms.active(),
@@ -208,8 +225,16 @@ class LiveSession:
                     if self.running and self._idle(now):
                         logger.info("pausing, no client for %.0f s", IDLE_TIMEOUT)
                         self.running = False
+                    if self.running and self.full:
+                        logger.info("pausing, the session is full")
+                        self.running = False
+                        self._publish([])
                     if self.running:
-                        await self._advance(self.speed * elapsed)
+                        # Whole steps only; the rest waits for the next tick.
+                        self._owed += self.speed * elapsed
+                        steps = int(self._owed / STEP)
+                        self._owed -= steps * STEP
+                        await self._advance(steps * STEP)
                         self.lag = time.monotonic() - now
                     if now - last_flush >= FLUSH_PERIOD:
                         await self._flush()
@@ -227,7 +252,6 @@ class LiveSession:
         return not self._subscribers and now - self._last_seen > IDLE_TIMEOUT
 
     async def _advance(self, seconds: float) -> None:
-        before = self._run.time
         samples = await asyncio.to_thread(self._run.advance, seconds)
         events: list[tuple[float, str, Any]] = []
         if len(samples.time):
@@ -241,11 +265,6 @@ class LiveSession:
                         for event in self._alarms.update(float(t), row)
                     )
             self._pending_events.extend(events)
-            if before // SNAPSHOT_PERIOD != self._run.time // SNAPSHOT_PERIOD:
-                state = self._run.snapshot()
-                await asyncio.to_thread(
-                    self._store.save_snapshot, self.session_id, self._run.time, state
-                )
         self._publish(events)
 
     async def _flush(self) -> None:

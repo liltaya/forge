@@ -12,7 +12,7 @@ from forge.registry import SIGNALS, Signal
 RAISE_DELAY = 3.0  # s a limit must be exceeded before an alarm is raised
 CLEAR_DELAY = 5.0  # s back inside the limit before it clears
 HYSTERESIS = 0.02  # fraction of the limit
-START_UP = 30.0  # s without low alarms after a cold start
+START_UP = 180.0  # s without low alarms after a cold start, until parts come out
 
 
 class Level(StrEnum):
@@ -35,11 +35,21 @@ class AlarmEvent:
 @dataclass(slots=True)
 class _Watch:
     level: Level = Level.NORMAL
-    candidate: Level = Level.NORMAL
+    side: int = 0  # 1 above a high limit, -1 below a low limit
+    direction: int = 0  # 1 while worse than `level`, -1 while better
     since: float = 0.0
+    pending: Level = Level.NORMAL
 
 
 _RANK = {Level.NORMAL: 0, Level.WARNING: 1, Level.ALARM: 2, Level.MISSING: 3}
+
+
+def _limit(signal: Signal, level: Level, side: int) -> float | None:
+    if level is Level.WARNING:
+        return signal.high_warning if side > 0 else signal.low_warning
+    if level is Level.ALARM:
+        return signal.high_alarm if side > 0 else signal.low_alarm
+    return None
 
 
 class AlarmMonitor:
@@ -53,25 +63,33 @@ class AlarmMonitor:
         events: list[AlarmEvent] = []
         for signal, watch, raw in zip(SIGNALS, self._watch, values, strict=True):
             value = float(raw)
-            level, limit = self._classify(signal, value, time, watch.level)
-            if level != watch.candidate:
-                watch.candidate, watch.since = level, time
-            if level == watch.level:
-                continue
-            rising = _RANK[level] > _RANK[watch.level]
-            if time - watch.since < (RAISE_DELAY if rising else CLEAR_DELAY):
+            level, side = self._classify(signal, value, time, watch)
+            step = _RANK[level] - _RANK[watch.level]
+            direction = (step > 0) - (step < 0)
+
+            # The delay runs from the moment the value got worse (or better) and keeps
+            # running while it moves between two worse levels. What is raised is the
+            # mildest level that held for the whole delay.
+            if direction != watch.direction:
+                watch.direction, watch.since, watch.pending = direction, time, level
+            elif direction:
+                nearest = min if direction > 0 else max
+                watch.pending = nearest(watch.pending, level, key=_RANK.__getitem__)
+
+            delay = RAISE_DELAY if direction > 0 else CLEAR_DELAY
+            if not direction or time - watch.since < delay:
                 continue
             events.append(
                 AlarmEvent(
                     time,
                     signal.id,
-                    level,
+                    watch.pending,
                     watch.level,
                     value if math.isfinite(value) else None,
-                    limit,
+                    _limit(signal, watch.pending, side),
                 )
             )
-            watch.level = level
+            watch.level, watch.side, watch.direction = watch.pending, side, 0
         return events
 
     def active(self) -> dict[str, Level]:
@@ -82,25 +100,22 @@ class AlarmMonitor:
         }
 
     def _classify(
-        self, signal: Signal, value: float, time: float, current: Level
-    ) -> tuple[Level, float | None]:
+        self, signal: Signal, value: float, time: float, watch: _Watch
+    ) -> tuple[Level, int]:
         if not math.isfinite(value):
-            return Level.MISSING, None
+            return Level.MISSING, 0
 
-        def beyond(limit: float | None, level: Level, sign: int) -> bool:
-            if limit is None or (sign < 0 and time < self._quiet_until):
+        def beyond(level: Level, side: int) -> bool:
+            limit = _limit(signal, level, side)
+            if limit is None or (side < 0 and time < self._quiet_until):
                 return False
             # An active alarm lets go only once the value is clearly inside.
-            held = current is not Level.MISSING and _RANK[current] >= _RANK[level]
+            held = watch.side == side and _RANK[watch.level] >= _RANK[level]
             margin = HYSTERESIS * abs(limit) if held else 0.0
-            return sign * (value - limit) > -margin
+            return side * (value - limit) > -margin
 
-        for level, low, high in (
-            (Level.ALARM, signal.low_alarm, signal.high_alarm),
-            (Level.WARNING, signal.low_warning, signal.high_warning),
-        ):
-            if beyond(high, level, 1):
-                return level, high
-            if beyond(low, level, -1):
-                return level, low
-        return Level.NORMAL, None
+        for level in (Level.ALARM, Level.WARNING):
+            for side in (1, -1):
+                if beyond(level, side):
+                    return level, side
+        return Level.NORMAL, 0

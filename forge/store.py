@@ -1,4 +1,4 @@
-"""Telemetry storage: raw readings, rollups, events and snapshots"""
+"""Telemetry storage: raw readings, rollups and events"""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ import sqlalchemy as sa
 from forge import _engine
 from forge.run import Samples
 
-ROLLUP_WIDTHS = (10, 60)  # s
+ROLLUP_WIDTHS = (10, 60, 300)  # s
 SCHEMA_VERSION = 1
 
 metadata = sa.MetaData()
@@ -81,17 +81,6 @@ events = sa.Table(
     sa.Column("data", sa.JSON, nullable=False),
 )
 
-snapshots = sa.Table(
-    "snapshots",
-    metadata,
-    sa.Column(
-        "session_id", sa.ForeignKey("sessions.id", ondelete="CASCADE"), primary_key=True
-    ),
-    sa.Column("t", sa.Float, primary_key=True),
-    sa.Column("engine_version", sa.String(20), nullable=False),
-    sa.Column("state", sa.LargeBinary, nullable=False),
-)
-
 
 class SessionNotFoundError(LookupError):
     """No session with this id."""
@@ -110,6 +99,12 @@ class Series:
     maximum: list[float | None]
 
 
+def _with_zone(session: dict[str, Any]) -> dict[str, Any]:
+    # SQLite drops the time zone; everything is written in UTC.
+    session["created_at"] = session["created_at"].replace(tzinfo=UTC)
+    return session
+
+
 def _clean(value: float) -> float | None:
     return float(value) if math.isfinite(value) else None
 
@@ -117,16 +112,9 @@ def _clean(value: float) -> float | None:
 class TelemetryStore:
     """One writer and any number of readers on one SQLite file."""
 
-    def __init__(self, path: Path | None) -> None:
-        if path is None:
-            self._engine = sa.create_engine(
-                "sqlite://",
-                poolclass=sa.StaticPool,
-                connect_args={"check_same_thread": False},
-            )
-        else:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            self._engine = sa.create_engine(f"sqlite:///{path}")
+    def __init__(self, path: Path) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        self._engine = sa.create_engine(f"sqlite:///{path}")
         sa.event.listen(self._engine, "connect", _configure_sqlite)
 
         with self._engine.begin() as connection:
@@ -176,18 +164,22 @@ class TelemetryStore:
             for index, value in enumerate(row)
         ]
         first, last = min(times), max(times)
+        # Naming every signal lets SQLite use the whole key (session, signal, t).
+        # Without it each write would scan the session.
+        columns = range(samples.measured.shape[1])
 
         with self._engine.begin() as connection:
             connection.execute(
                 readings.delete().where(
                     readings.c.session_id == session_id,
+                    readings.c.signal.in_(columns),
                     readings.c.t.between(first, last),
                 )
             )
             connection.execute(readings.insert(), rows)
             for width in ROLLUP_WIDTHS:
                 self._refresh_rollup(
-                    connection, session_id, width, first // width * width
+                    connection, session_id, columns, width, first // width * width
                 )
             connection.execute(
                 sessions.update()
@@ -196,11 +188,17 @@ class TelemetryStore:
             )
 
     def _refresh_rollup(
-        self, connection: sa.Connection, session_id: int, width: int, start: int
+        self,
+        connection: sa.Connection,
+        session_id: int,
+        columns: range,
+        width: int,
+        start: int,
     ) -> None:
         connection.execute(
             rollups.delete().where(
                 rollups.c.session_id == session_id,
+                rollups.c.signal.in_(columns),
                 rollups.c.width == width,
                 rollups.c.t >= start,
             )
@@ -228,7 +226,11 @@ class TelemetryStore:
                     sa.func.avg(readings.c.value),
                     sa.func.max(readings.c.value),
                 )
-                .where(readings.c.session_id == session_id, readings.c.t >= start)
+                .where(
+                    readings.c.session_id == session_id,
+                    readings.c.signal.in_(columns),
+                    readings.c.t >= start,
+                )
                 .group_by(readings.c.session_id, readings.c.signal, bucket),
             )
         )
@@ -244,22 +246,6 @@ class TelemetryStore:
             with self._engine.begin() as connection:
                 connection.execute(events.insert(), values)
 
-    def save_snapshot(self, session_id: int, t: float, state: bytes) -> None:
-        with self._engine.begin() as connection:
-            connection.execute(
-                snapshots.delete().where(
-                    snapshots.c.session_id == session_id, snapshots.c.t == t
-                )
-            )
-            connection.execute(
-                snapshots.insert().values(
-                    session_id=session_id,
-                    t=t,
-                    state=state,
-                    engine_version=_engine.version,
-                )
-            )
-
     def delete_session(self, session_id: int) -> None:
         with self._engine.begin() as connection:
             result = connection.execute(
@@ -269,7 +255,7 @@ class TelemetryStore:
             raise SessionNotFoundError(session_id)
 
     def apply_retention(
-        self, *, keep_raw: int = 10, keep_sessions: int = 100
+        self, *, keep_raw: int = 5, keep_sessions: int = 100
     ) -> tuple[int, int]:
         """Drop raw readings of older sessions, then whole sessions beyond the limit.
 
@@ -306,7 +292,7 @@ class TelemetryStore:
             rows = connection.execute(
                 sa.select(*columns).order_by(sessions.c.id.desc()).limit(limit)
             )
-            return [dict(row._mapping) for row in rows]
+            return [_with_zone(dict(row._mapping)) for row in rows]
 
     def get_session(self, session_id: int) -> dict[str, Any]:
         with self._engine.connect() as connection:
@@ -315,7 +301,7 @@ class TelemetryStore:
             ).one_or_none()
         if row is None:
             raise SessionNotFoundError(session_id)
-        return dict(row._mapping)
+        return _with_zone(dict(row._mapping))
 
     def query(
         self,
@@ -399,21 +385,6 @@ class TelemetryStore:
                 .order_by(events.c.id)
             )
             return [dict(row._mapping) for row in rows]
-
-    def snapshot_before(self, session_id: int, t: float) -> tuple[float, bytes] | None:
-        """Latest snapshot at or before t that this engine build can read."""
-        with self._engine.connect() as connection:
-            row = connection.execute(
-                sa.select(snapshots.c.t, snapshots.c.state)
-                .where(
-                    snapshots.c.session_id == session_id,
-                    snapshots.c.t <= t,
-                    snapshots.c.engine_version == _engine.version,
-                )
-                .order_by(snapshots.c.t.desc())
-                .limit(1)
-            ).one_or_none()
-        return (float(row[0]), bytes(row[1])) if row else None
 
     # ------------------------------------------------------------ export
 

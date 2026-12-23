@@ -6,7 +6,9 @@ import math
 
 import pytest
 
+from forge.actions import Scenario
 from forge.alarms import CLEAR_DELAY, RAISE_DELAY, AlarmMonitor, Level
+from forge.experiment import run_scenario
 from forge.registry import SIGNAL_INDEX, SIGNALS
 
 TANK = SIGNAL_INDEX["T-401.temp"]
@@ -81,3 +83,36 @@ def test_missing_is_reported_and_recovers() -> None:
 def test_low_limits_are_quiet_during_a_cold_start(warm: bool) -> None:
     events = feed(AlarmMonitor(warm=warm), FLOW, [0.0] * 20)
     assert bool(events) is warm
+
+
+def test_moving_between_two_bad_levels_still_raises() -> None:
+    limit = SIGNALS[TANK].high_alarm
+    assert limit is not None
+    trace = [30.0] * 5 + [limit + 0.3, limit - 0.3] * 60
+    events = feed(AlarmMonitor(), TANK, trace)
+    # The mildest level that held is a warning, so that is what comes first.
+    assert events[0] == (5 + RAISE_DELAY, Level.WARNING)
+
+
+def test_gaps_do_not_hide_an_alarm() -> None:
+    limit = SIGNALS[TANK].high_alarm
+    assert limit is not None
+    events = feed(AlarmMonitor(), TANK, [limit + 5, limit + 5, math.nan] * 20)
+    assert events[0] == (RAISE_DELAY, Level.ALARM)
+
+
+def test_hysteresis_belongs_to_one_side() -> None:
+    # After a low warning, a value just under the high limit is healthy.
+    signal = SIGNALS[SIGNAL_INDEX["HPU-301.pressure"]]
+    assert signal.low_warning is not None and signal.high_warning is not None
+    trace = [signal.low_warning - 5] * 10 + [0.99 * signal.high_warning] * 20
+    levels = [
+        level
+        for _, level in feed(AlarmMonitor(), SIGNAL_INDEX["HPU-301.pressure"], trace)
+    ]
+    assert levels == [Level.WARNING, Level.NORMAL]
+
+
+def test_a_healthy_cold_start_is_quiet() -> None:
+    result = run_scenario(Scenario(name="t", duration=900, warm=False))
+    assert result.alarms == ()

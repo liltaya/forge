@@ -118,6 +118,9 @@ void validate(const PlantParameters& p) {
             "hydraulic.cut_out_pressure must exceed hydraulic.cut_in_pressure by 5 bar"
         );
     }
+    if (peak_efficiency(p.pump) > 0.85) {
+        throw std::invalid_argument("the pump curves give an efficiency above 85 %");
+    }
     if (p.cooling.fan_high < p.cooling.fan_low + 1.0) {
         throw std::invalid_argument("cooling.fan_high must exceed cooling.fan_low by 1 K");
     }

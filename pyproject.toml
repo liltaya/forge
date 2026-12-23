@@ -31,6 +31,7 @@ dev = [
     "hypothesis>=6.100",
     "mypy>=1.13",
     "pytest>=8.0",
+    "pytest-timeout>=2.3",
     "ruff>=0.17,<0.18",
 ]
 
@@ -54,6 +55,7 @@ check_untyped_defs = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+timeout = 180
 
 [tool.ruff.lint]
 extend-select = ["I", "B", "UP"]

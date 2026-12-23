@@ -45,6 +45,16 @@ inline double pump_efficiency(const PumpParameters& p, double speed, double flow
     return p.density * p.gravity * flow * pump_head(p, speed, flow) / shaft;
 }
 
+// Highest efficiency on the curve at rated speed.
+inline double peak_efficiency(const PumpParameters& p) {
+    const double runout = std::sqrt(p.shutoff_head / p.head_curve);
+    double best = 0.0;
+    for (int i = 1; i < 200; ++i) {
+        best = std::max(best, pump_efficiency(p, p.rated_speed, runout * i / 200.0));
+    }
+    return best;
+}
+
 // Antoine equation for water, 1 to 100 C. Returns Pa.
 inline double water_vapour_pressure(double temperature) {
     constexpr double pascal_per_mmhg = 133.322;
@@ -74,6 +84,15 @@ inline double cavitation_intensity(double npsh_margin) {
     constexpr double developed = -1.5;
     const double x = std::clamp((onset - npsh_margin) / (onset - developed), 0.0, 1.0);
     return x * x * (3.0 - 2.0 * x);
+}
+
+// Share of the head that survives. Cavitation takes up to `cavitation_head_loss`.
+// Below one metre of available NPSH the flow chokes, because the suction pressure
+// cannot fall under the vapour pressure.
+inline double surviving_head(const PumpParameters& p, double available, double required) {
+    const double x = std::clamp(available, 0.0, 1.0);
+    const double choke = x * x * (3.0 - 2.0 * x);
+    return choke * (1.0 - p.cavitation_head_loss * cavitation_intensity(available - required));
 }
 
 }  // namespace forge

@@ -1,4 +1,4 @@
-"""One simulation run with its own clock, usable from any thread"""
+"""One simulation run with its own clock, behind a lock"""
 
 from __future__ import annotations
 
@@ -93,7 +93,8 @@ class Run:
     def time(self) -> float:
         # Engine time is a step count times the step; rounding removes the
         # representation error left by the subtraction.
-        return round(self._simulation.time - self._origin, 6)
+        with self._lock:
+            return round(self._simulation.time - self._origin, 6)
 
     def advance(self, seconds: float) -> Samples:
         """Run forward and return what the sensors saw on the way."""
@@ -139,10 +140,6 @@ class Run:
     def waveform(self, machine: str, *, sample_rate: float, count: int) -> Array:
         with self._lock:
             return self._simulation.waveform(machine, sample_rate, count)
-
-    def snapshot(self) -> bytes:
-        with self._lock:
-            return self._simulation.snapshot()
 
     def energy(self) -> dict[str, float]:
         with self._lock:

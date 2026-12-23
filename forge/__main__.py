@@ -58,8 +58,10 @@ def _run(arguments: argparse.Namespace) -> int:
         scenario = Scenario.model_validate_json(arguments.scenario.read_text())
     except OSError as exc:
         raise CommandError(f"Cannot read {arguments.scenario}: {exc.strerror}") from exc
-    except ValidationError as exc:
-        raise CommandError(str(exc)) from exc
+    except (ValidationError, UnicodeDecodeError) as exc:
+        raise CommandError(
+            f"{arguments.scenario} is not a valid scenario: {exc}"
+        ) from exc
 
     baseline, variant, departures = compare(scenario)
     if arguments.json:
@@ -92,7 +94,8 @@ def _run(arguments: argparse.Namespace) -> int:
     if departures:
         print("\nseconds after the fault   signal                     largest change")
         for d in departures:
-            print(f"{d.time:23.0f}   {d.signal:26} {d.change:+.2f}")
+            change = "no data" if d.change is None else f"{d.change:+.2f}"
+            print(f"{d.time:23.0f}   {d.signal:26} {change}")
     return 0
 
 

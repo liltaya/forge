@@ -48,6 +48,23 @@ TEST(MotorTest, ElectricalPowerSplitsIntoShaftPowerAndLosses) {
     }
 }
 
+TEST(MotorTest, CopperResistanceMatchesTheHandbookLine) {
+    // R(t) = R20 (1 + 0.00393 (t - 20)), so R(155) / R(75) = 1.5306 / 1.2162.
+    const MotorParameters& m = defaults.machine[pump_motor].motor;
+    const auto stator = [&](double temperature) {
+        const auto e = motor_electrical(m, m.synchronous_speed, m.rated_speed, temperature, true);
+        return e.winding_loss - e.torque * m.rated_slip();
+    };
+    EXPECT_NEAR(stator(155.0) / stator(75.0), 1.5306 / 1.2162, 1e-4);
+}
+
+TEST(MotorTest, ShaftFanSetsTheCooling) {
+    const MotorParameters& m = defaults.machine[pump_motor].motor;
+    EXPECT_NEAR(frame_conductance(m, m.rated_speed), m.frame_to_air, 1e-12);
+    EXPECT_NEAR(frame_conductance(m, 0.0), m.still_air_fraction * m.frame_to_air, 1e-12);
+    EXPECT_NEAR(frame_conductance(m, 0.5 * m.rated_speed), 0.675 * m.frame_to_air, 1e-12);
+}
+
 TEST(MotorTest, NothingFlowsWithoutSupply) {
     const auto e = motor_electrical(defaults.machine[0].motor, 188.5, 100.0, 60.0, false);
     EXPECT_EQ(e.torque, 0.0);
@@ -68,6 +85,24 @@ TEST(PumpTest, AffinityLaws) {
         );
         EXPECT_NEAR(pump_efficiency(p, n * w, n * q), pump_efficiency(p, w, q), 1e-9);
     }
+}
+
+TEST(PumpTest, EfficiencyIsPlausibleOverTheWholeCurve) {
+    const double peak = peak_efficiency(defaults.pump);
+    EXPECT_GT(peak, 0.45);
+    EXPECT_LT(peak, 0.65);
+}
+
+TEST(PumpTest, AvailableSuctionHeadByHand) {
+    // 25 C water, 1.5 m of liquid above the pump, 2 L/s through 2e6 s^2/m^5:
+    // (101325 - 3169) / (998 * 9.81) + 1.5 - 8.0 = 10.026 + 1.5 - 8.0 = 3.526 m.
+    EXPECT_NEAR(npsh_available(defaults.pump, defaults.loop, 2.0e6, 2.0e-3, 25.0), 3.526, 0.01);
+}
+
+TEST(PumpTest, FlowChokesBeforeThePressureReachesVacuum) {
+    EXPECT_DOUBLE_EQ(surviving_head(defaults.pump, 10.0, 3.0), 1.0);
+    EXPECT_NEAR(surviving_head(defaults.pump, 1.5, 4.0), 1.0 - defaults.pump.cavitation_head_loss, 1e-12);
+    EXPECT_DOUBLE_EQ(surviving_head(defaults.pump, 0.0, 3.0), 0.0);
 }
 
 TEST(PumpTest, VapourPressureMatchesSteamTables) {
@@ -111,6 +146,13 @@ TEST(HeatExchangerTest, AgreesWithTheLogMeanTemperatureDifference) {
     EXPECT_NEAR(heat, ua * mean, 1e-9 * heat);
 }
 
+TEST(HeatExchangerTest, WorkedExample) {
+    // UA 1000 W/K, rates 2000 and 1000 W/K, inlets 90 and 20 C. NTU = 1, Cr = 0.5:
+    // e = (1 - exp(-0.5)) / (1 - 0.5 exp(-0.5)) = 0.39347 / 0.69673 = 0.56474,
+    // Q = 0.56474 * 1000 * 70 = 39532 W.
+    EXPECT_NEAR(exchanger_heat(1000.0, 2000.0, 1000.0, 90.0, 20.0), 39532.0, 1.0);
+}
+
 TEST(HeatExchangerTest, StoppedStreamCarriesNoHeat) {
     EXPECT_EQ(exchanger_heat(500.0, 0.0, 100.0, 80.0, 20.0), 0.0);
     EXPECT_EQ(body_heat(500.0, 0.0, 80.0, 20.0), 0.0);
@@ -144,11 +186,23 @@ TEST(BearingTest, RatingLifeFollowsTheCubeLaw) {
 }
 
 TEST(BearingTest, DamageReachesOneAfterTheRatingLife) {
-    // Without heat and damage feedback the rate is constant.
     const BearingParameters& b = defaults.machine[conveyor_motor].bearing;
     const double speed = 182.2;
     const double life = rating_life(b.dynamic_capacity, b.load) * 2.0 * std::numbers::pi / speed;
-    EXPECT_NEAR(damage_rate(b, speed, 40.0, 0.0, 0.0) * life, 1.0, 1e-12);
+    constexpr int n = 2000;
+    Vector<1> worn{0.0};
+    for (int i = 0; i < n; ++i) {
+        worn = integrate_step(Method::rk4, worn, life / n, [&](const Vector<1>& d) {
+            return Vector<1>{damage_rate(b, speed, 40.0, 0.0, d[0])};
+        });
+    }
+    EXPECT_NEAR(worn[0], 1.0, 1e-9);
+}
+
+TEST(BearingTest, ExtraLoadShortensTheLifeByTheCube) {
+    const BearingParameters& b = defaults.machine[pump_motor].bearing;
+    const double light = damage_rate(b, 300.0, 40.0, 0.0, 0.0);
+    EXPECT_NEAR(damage_rate(b, 300.0, 40.0, b.load, 0.0) / light, 8.0, 1e-9);
 }
 
 TEST(BearingTest, OuterRaceFrequencyOfA6205Bearing) {

@@ -6,7 +6,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from forge.registry import EQUIPMENT, FAULTS, MACHINES, PARAMETERS, SIGNAL_INDEX
+from forge.registry import EQUIPMENT, FAULTS, MACHINES, PARAMETERS, SIGNALS
 
 
 class Model(BaseModel):
@@ -17,8 +17,8 @@ class SetControls(Model):
     """Change set points; fields left out keep their value."""
 
     type: Literal["controls"] = "controls"
-    conveyor_speed: float | None = Field(default=None, ge=0, le=1.2)
-    pump_speed: float | None = Field(default=None, ge=0, le=1.2)
+    conveyor_speed: float | None = Field(default=None, ge=0, le=1)
+    pump_speed: float | None = Field(default=None, ge=0, le=1)
     feed_interval: float | None = Field(default=None, ge=2, le=600)
     hydraulic_enabled: bool | None = None
 
@@ -35,7 +35,7 @@ class _FaultAction(Model):
         choices: tuple[str, ...] = {
             "none": ("",),
             "machine": MACHINES,
-            "signal": tuple(SIGNAL_INDEX),
+            "signal": tuple(signal.id for signal in SIGNALS if signal.physical),
             "equipment": EQUIPMENT,
         }[fault["target"]]
         if self.target not in choices:

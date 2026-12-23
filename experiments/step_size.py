@@ -30,7 +30,9 @@ def run(method: str, step: float) -> tuple[list[float], float, float]:
 
 def main() -> None:
     reference, _, _ = run("rk4", 0.00025)
-    print("| Method | Step, ms | Tank error, K | Die error, K | Oil error, K | Energy residual | Speed |")
+    print(
+        "| Method | Step, ms | Tank error, K | Die error, K | Oil error, K | Energy residual | Speed |"
+    )
     print("|---|---|---|---|---|---|---|")
     for method, steps in (
         ("euler", (0.001, 0.002, 0.004)),
@@ -40,9 +42,12 @@ def main() -> None:
         for step in steps:
             values, residual, speed = run(method, step)
             errors = " | ".join(
-                f"{abs(value - truth):.4f}" for value, truth in zip(values, reference, strict=True)
+                f"{abs(value - truth):.4f}"
+                for value, truth in zip(values, reference, strict=True)
             )
-            print(f"| {method} | {1000 * step:g} | {errors} | {abs(residual):.0e} | {speed:.0f}x |")
+            print(
+                f"| {method} | {1000 * step:g} | {errors} | {abs(residual):.0e} | {speed:.0f}x |"
+            )
 
 
 if __name__ == "__main__":

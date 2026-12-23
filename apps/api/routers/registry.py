@@ -4,9 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter
 
-from apps.api.security import require_local_request
 from forge import _engine
 from forge.live import MAX_SPEED
 from forge.registry import COUPLINGS
@@ -14,7 +13,6 @@ from forge.registry import COUPLINGS
 router = APIRouter(
     prefix="/api/registry",
     tags=["registry"],
-    dependencies=[Depends(require_local_request)],
 )
 
 

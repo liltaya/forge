@@ -25,16 +25,19 @@ inline double temperature_wear_factor(double temperature) {
     return temperature > 70.0 ? std::exp2((temperature - 70.0) / 15.0) : 1.0;
 }
 
-// Damage per second, linear accumulation (Palmgren-Miner). Damage of 1 means the
-// rating life is used up. The last factor lets existing damage speed up new damage.
+// Damage per second. Existing damage speeds up new damage by 1 + a D with a = 4.
+// Integrated from 0 to 1 that would use up the bearing after ln(1 + a) / a of the
+// rating life, so the rate is scaled by the same number to end exactly at L10.
 inline double damage_rate(
     const BearingParameters& p, double speed, double temperature,
     double extra_load, double damage
 ) {
+    constexpr double acceleration = 4.0;
+    const double scale = std::log(1.0 + acceleration) / acceleration;
     const double revolutions = std::abs(speed) / (2.0 * std::numbers::pi);
-    return revolutions / rating_life(p.dynamic_capacity, p.load + extra_load)
+    return scale * revolutions / rating_life(p.dynamic_capacity, p.load + extra_load)
         * temperature_wear_factor(temperature)
-        * (1.0 + 4.0 * damage);
+        * (1.0 + acceleration * damage);
 }
 
 // Friction multiplier for a worn bearing.

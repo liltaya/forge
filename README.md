@@ -1,1 +1,113 @@
 # FORGE
+
+FORGE simulates a small aluminium forging cell and shows it as a live 3D model. A
+conveyor feeds warm billets to two robots and a hydraulic press, and a coolant loop
+keeps the die, the hydraulic oil and the largest motor from overheating. You can run
+the cell, break it, and watch the damage travel from machine to machine.
+
+![Overview of the cell after the coolant pump has tripped: billets queue on the belt, the press is held because the die is too hot, and three machines carry warning or alarm marks](docs/images/overview.png)
+
+The picture above is one fault: something blocks the cooling air of the 1.5 kW pump
+motor. It takes an hour to trip. Then the coolant stops, the die heats up, the press
+interlock holds, and the belt fills. Nothing in the code describes that chain. It
+comes out of the coupled equations.
+
+It is a simulation for learning. There is no real plant behind it, the parameters are
+typical values and not measurements, and it must never be connected to equipment.
+
+## Run it
+
+Requires Python 3.12 or newer, Node 22, CMake 3.22 and a C++20 compiler.
+
+```bash
+git clone https://github.com/liltaya/forge.git
+cd forge
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -e .
+(cd apps/web && npm ci && npm run build)
+forge serve
+```
+
+Open <http://127.0.0.1:8000>. The first start takes a few seconds, because the cell is
+warmed up by two simulated hours of production.
+
+Scenarios also run without the interface:
+
+```bash
+forge run examples/scenarios/pump-motor-overheats.json
+```
+
+## What it does
+
+| Screen | Shows |
+|---|---|
+| Overview | the cell in 3D with temperature, power, flow and sensor views; readings, faults and a timeline of events |
+| Inspector | one machine, taken apart if it has parts worth seeing; readings, set points, vibration spectrum, motor data |
+| Telemetry | up to four signals on synchronised charts, limits, events, comparison with an earlier session, CSV and JSON export |
+| Scenario lab | an experiment run twice from the same seed, with and without the fault, and the order in which readings changed |
+
+![Scenario lab: a diagram of the machines the fault reached and after how long, a table comparing the healthy run with the faulty one, and six charts](docs/images/lab.png)
+
+## How it works
+
+- **Engine, C++20.** Three induction motors with thermal models, a centrifugal pump
+  with cavitation, counter-flow heat exchangers, a hydraulic accumulator with
+  temperature-dependent leakage, bearing life, unbalance response, and the logic of
+  the line. 25 continuous states, fixed-step RK4 at 2 ms.
+- **Nine faults.** Each changes a physical parameter, never an output.
+- **Service, Python.** FastAPI streams the newest state over a WebSocket and stores
+  one reading per signal and simulated second in SQLite, with 10 s and 60 s rollups.
+- **Interface, TypeScript.** React and three.js. All machines are built in code; there
+  are no model files.
+
+The equations, parameters and limits of every model are in
+[docs/engineering-models.md](docs/engineering-models.md), the structure in
+[docs/architecture.md](docs/architecture.md), and the reasons for the main choices in
+[planning/DECISIONS.md](planning/DECISIONS.md).
+
+## Verified results
+
+RESULTS_TABLE
+
+Details, commands and the failures found on the way are in
+[docs/validation.md](docs/validation.md).
+
+## Limitations
+
+- Nothing is validated against a real machine. The checks show that the equations are
+  solved correctly, not that they describe your pump.
+- Bearing and cavitation vibration levels are signal models, not predictions.
+- Heat exchangers react instantly, branch flows are fixed shares, the die is one
+  temperature.
+- One user on one machine. There is no authentication, so the server only listens on
+  loopback.
+- Energy analytics, anomaly detection, remaining-life estimates, replay and reports
+  are planned and not built. See [planning/IMPLEMENTATION_PLAN.md](planning/IMPLEMENTATION_PLAN.md).
+
+## Development
+
+```bash
+pip install -e ".[dev]"
+ruff check . && ruff format --check . && mypy forge apps tests
+pytest
+
+cmake -S . -B build/dev && cmake --build build/dev
+ctest --test-dir build/dev --output-on-failure
+
+cd apps/web
+npm test
+npx playwright install chromium && npm run e2e
+```
+
+`npm run dev` in `apps/web` serves the interface with hot reload next to a running
+`forge serve`.
+
+## How it was made
+
+The first version was written with an AI coding assistant from my brief.
+[AI_ASSISTANCE.md](AI_ASSISTANCE.md) says what the assistant did and what I did.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

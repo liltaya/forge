@@ -7,6 +7,8 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, Request, Response
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from apps.api.routers.experiments import router as experiment_router
@@ -14,10 +16,11 @@ from apps.api.routers.health import router as health_router
 from apps.api.routers.live import router as live_router
 from apps.api.routers.registry import router as registry_router
 from apps.api.routers.sessions import router as session_router
+from apps.api.security import refusal
 from forge import __version__
 from forge.live import LiveSession
 from forge.settings import database_path, web_directory
-from forge.store import TelemetryStore
+from forge.store import SessionNotFoundError, TelemetryStore
 
 ROUTERS = (
     health_router,
@@ -49,15 +52,18 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         store.close()
 
 
-def create_app(*, database: Path | None = None, web: Path | None = None) -> FastAPI:
-    """Create the API. Without a database path everything stays in memory."""
+def create_app(*, database: Path, web: Path | None = None) -> FastAPI:
+    """Create the API, and serve the built interface when there is one."""
     application = FastAPI(title="FORGE", version=__version__, lifespan=lifespan)
     application.state.database_path = database
 
     @application.middleware("http")
-    async def headers(
+    async def guard(
         request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
+        reason = refusal(request)
+        if reason:
+            return JSONResponse({"detail": reason}, status_code=403)
         response = await call_next(request)
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "no-referrer"
@@ -65,6 +71,16 @@ def create_app(*, database: Path | None = None, web: Path | None = None) -> Fast
         if request.url.path not in ("/docs", "/redoc"):
             response.headers["Content-Security-Policy"] = CONTENT_POLICY
         return response
+
+    @application.exception_handler(SessionNotFoundError)
+    async def missing(_request: Request, _error: SessionNotFoundError) -> Response:
+        return JSONResponse({"detail": "Session not found"}, status_code=404)
+
+    @application.exception_handler(RequestValidationError)
+    async def invalid(_request: Request, error: RequestValidationError) -> Response:
+        # The default answer repeats the input, which fails when that is NaN.
+        detail = [{"loc": item["loc"], "msg": item["msg"]} for item in error.errors()]
+        return JSONResponse({"detail": detail}, status_code=422)
 
     for router in ROUTERS:
         application.include_router(router)

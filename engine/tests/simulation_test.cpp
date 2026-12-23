@@ -69,6 +69,29 @@ TEST(SimulationTest, RejectsForeignSnapshots) {
     std::string damaged = simulation.snapshot();
     damaged[0] = static_cast<char>(damaged[0] ^ 0x55);
     EXPECT_THROW(simulation.restore(damaged), std::invalid_argument);
+
+    RunOptions other;
+    other.step = 0.004;
+    other.sample_period = 0.1;
+    EXPECT_THROW(Simulation(default_parameters(), other).restore(simulation.snapshot()), std::invalid_argument);
+}
+
+TEST(SimulationTest, FailedRestoreLeavesTheRunAlone) {
+    Simulation source(default_parameters(), {});
+    source.inject({FaultKind::sensor_drift, 3, 1.0, 0.0, 0.0});
+    std::string damaged = source.snapshot();
+    // Overwrite the fault's target, found by its kind and target next to each other.
+    const std::uint32_t needle[2] = {static_cast<std::uint32_t>(FaultKind::sensor_drift), 3};
+    const std::string pattern(reinterpret_cast<const char*>(needle), sizeof(needle));
+    const std::size_t at_byte = damaged.find(pattern);
+    ASSERT_NE(at_byte, std::string::npos);
+    damaged[at_byte + 5] = 0x7f;
+
+    Simulation target(default_parameters(), {});
+    target.run(10.0);
+    const PlantState before = target.state();
+    EXPECT_THROW(target.restore(damaged), std::invalid_argument);
+    EXPECT_EQ(target.state(), before);
 }
 
 TEST(SimulationTest, SamplesArriveOnTheSamplePeriod) {
@@ -85,7 +108,11 @@ TEST(SimulationTest, SamplesArriveOnTheSamplePeriod) {
 
 TEST(SimulationTest, RejectsBadInput) {
     PlantParameters p = default_parameters();
-    p.pump.shutoff_head = std::numeric_limits<double>::quiet_NaN();
+    p.loop.resistance = std::numeric_limits<double>::quiet_NaN();
+    EXPECT_THROW(Simulation(p, {}), std::invalid_argument);
+
+    p = default_parameters();
+    p.pump.shutoff_head = 80.0;  // the same shaft power would give more than 100 %
     EXPECT_THROW(Simulation(p, {}), std::invalid_argument);
 
     p = default_parameters();
@@ -96,7 +123,7 @@ TEST(SimulationTest, RejectsBadInput) {
     RunOptions options;
     options.step = 0.03;
     EXPECT_THROW(Simulation(default_parameters(), options), std::invalid_argument);
-    options.step = 0.003;  // does not divide the sample period
+    options.step = 0.0035;  // does not divide the sample period
     EXPECT_THROW(Simulation(default_parameters(), options), std::invalid_argument);
 
     Simulation simulation(default_parameters(), {});

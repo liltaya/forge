@@ -106,15 +106,15 @@ struct PlantParameters {
 PlantParameters default_parameters();
 
 // Calls f(name, unit, value, low, high) for every parameter a user may change.
-// This table drives validation, serialisation and the settings form.
+// This table drives validation, serialisation and the settings form. Values that
+// only make sense together, such as a motor's data sheet or a pump's curves, are
+// not in it.
 template <typename Parameters, typename F>
 void visit_parameters(Parameters& p, F&& f) {
     f("conveyor.friction", "", p.conveyor.friction, 0.05, 1.0);
     f("conveyor.belt_mass", "kg", p.conveyor.belt_mass, 50.0, 600.0);
-    f("conveyor.gear_efficiency", "", p.conveyor.gear_efficiency, 0.4, 0.98);
+    f("conveyor.gear_efficiency", "", p.conveyor.gear_efficiency, 0.6, 0.98);
     f("conveyor.spacing", "m", p.conveyor.spacing, 0.35, 1.2);
-    f("conveyor.motor.rated_power", "W",
-      p.machine[conveyor_motor].motor.rated_power, 250.0, 3000.0);
     f("conveyor.motor.frame_to_air", "W/K",
       p.machine[conveyor_motor].motor.frame_to_air, 0.5, 20.0);
     f("billet.mass", "kg", p.billet.mass, 0.3, 5.0);
@@ -125,14 +125,12 @@ void visit_parameters(Parameters& p, F&& f) {
     f("press.forming_efficiency", "", p.press.forming_efficiency, 0.1, 0.9);
     f("press.die_to_coolant", "W/K", p.press.die_to_coolant, 5.0, 300.0);
     f("press.maximum_die_temperature", "C", p.press.maximum_die_temperature, 120.0, 400.0);
-    f("hydraulic.displacement", "m^3/rad", p.hydraulic.displacement, 1.0e-6, 8.0e-6);
+    f("hydraulic.displacement", "m^3/rad", p.hydraulic.displacement, 1.0e-6, 5.0e-6);
     f("hydraulic.cut_in_pressure", "Pa", p.hydraulic.cut_in_pressure, 1.45e7, 1.9e7);
     f("hydraulic.cut_out_pressure", "Pa", p.hydraulic.cut_out_pressure, 1.7e7, 2.5e7);
     f("hydraulic.leakage", "m^3/(s Pa)", p.hydraulic.leakage, 0.0, 2.0e-11);
     f("hydraulic.maximum_oil_temperature", "C",
       p.hydraulic.maximum_oil_temperature, 55.0, 100.0);
-    f("pump.shutoff_head", "m", p.pump.shutoff_head, 10.0, 80.0);
-    f("pump.head_curve", "s^2/m^5", p.pump.head_curve, 0.0, 1.0e7);
     f("loop.resistance", "s^2/m^5", p.loop.resistance, 1.0e6, 5.0e7);
     f("loop.suction_resistance", "s^2/m^5", p.loop.suction_resistance, 0.0, 2.0e6);
     f("loop.suction_height", "m", p.loop.suction_height, -5.0, 5.0);
@@ -143,7 +141,7 @@ void visit_parameters(Parameters& p, F&& f) {
     f("cooling.fan_low", "C", p.cooling.fan_low, 15.0, 45.0);
     f("cooling.fan_high", "C", p.cooling.fan_high, 25.0, 65.0);
     f("robot.moving_mass", "kg", p.robot.moving_mass, 5.0, 150.0);
-    f("ambient.temperature", "C", p.ambient_temperature, -10.0, 45.0);
+    f("ambient.temperature", "C", p.ambient_temperature, 2.0, 45.0);
     f("ambient.swing", "K", p.ambient_swing, 0.0, 5.0);
     f("feed.jitter", "s", p.feed_jitter, 0.0, 3.0);
     f("ageing", "", p.ageing, 0.0, 1.0e6);

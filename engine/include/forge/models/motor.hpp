@@ -38,8 +38,11 @@ struct MotorParameters {
     }
 };
 
-inline constexpr double copper_temperature_coefficient = 0.00393;  // 1/K
-inline constexpr double copper_reference_temperature = 75.0;       // C
+// The handbook value 0.00393 /K refers to 20 C. Referred to 75 C, where stator_loss
+// is given, the same straight line has a smaller coefficient.
+inline constexpr double copper_reference_temperature = 75.0;  // C
+inline constexpr double copper_temperature_coefficient =
+    0.00393 / (1.0 + 0.00393 * (copper_reference_temperature - 20.0));  // 1/K
 
 struct MotorElectrical {
     double torque = 0.0;         // N m, at the air gap

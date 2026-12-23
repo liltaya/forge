@@ -3,14 +3,17 @@
 from __future__ import annotations
 
 import asyncio
+import math
 import time
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
-from forge.actions import InjectFault
+from forge import live as live_module
+from forge.actions import InjectFault, ResetTrips
 from forge.live import QUEUE_LENGTH, LiveSession, Subscriber
 from forge.registry import SIGNAL_INDEX, SIGNALS
 from forge.store import TelemetryStore
@@ -71,6 +74,7 @@ def test_control_requests_are_validated(client: TestClient) -> None:
     cases: list[tuple[str, dict[str, Any]]] = [
         ("speed", {"speed": 1e6}),
         ("speed", {"speed": "fast"}),
+        ("actions", {"type": "fault", "kind": "sensor_drift", "target": "P-999.flow"}),
         ("step", {"seconds": 1e9}),
         ("actions", {"type": "controls", "pump_speed": 9}),
         (
@@ -79,9 +83,15 @@ def test_control_requests_are_validated(client: TestClient) -> None:
         ),
         ("actions", {"type": "launch"}),
         ("reset", {"name": "x", "parameters": {"nope": 1}}),
-        ("reset", {"name": "x", "parameters": {"pump.shutoff_head": 1e9}}),
+        ("reset", {"name": "x", "parameters": {"loop.resistance": 1e12}}),
     ]
     session = client.get("/api/live").json()["session"]
+    nan = client.post(
+        "/api/live/speed",
+        content='{"speed": NaN}',
+        headers={"content-type": "application/json"},
+    )
+    assert nan.status_code == 422
     for path, body in cases:
         assert client.post(f"/api/live/{path}", json=body).status_code == 422, (
             path,
@@ -95,20 +105,26 @@ def test_reset_starts_a_new_session(client: TestClient) -> None:
     new = client.post(
         "/api/live/reset",
         json={
-            "name": "Tall pump",
-            "parameters": {"pump.shutoff_head": 45},
+            "name": "Narrow pipe",
+            "parameters": {"loop.resistance": 1.2e7},
             "warm": False,
         },
     ).json()["session"]
     assert new != old
     stored = client.get(f"/api/sessions/{new}").json()
-    assert stored["name"] == "Tall pump"
-    assert stored["parameters"] == {"pump.shutoff_head": 45}
+    assert stored["name"] == "Narrow pipe"
+    assert stored["parameters"] == {"loop.resistance": 1.2e7}
 
 
-def test_spectrum_endpoint(client: TestClient) -> None:
+def test_spectrum_is_in_millimetres_per_second(client: TestClient) -> None:
+    pause(client)
     body = client.get("/api/live/spectrum", params={"machine": "M-401"}).json()
-    assert len(body["frequency"]) == len(body["amplitude"]) == 4097
+    frame = client.get("/api/live").json()
+    # Line powers add up to the level that the vibration sensor reports.
+    level = math.sqrt(sum(a * a for a in body["amplitude"]) / 1.5)
+    assert level == pytest.approx(
+        frame["values"][SIGNAL_INDEX["P-401.vibration"]], rel=0.2
+    )
     assert (
         client.get("/api/live/spectrum", params={"machine": "M-1"}).status_code == 404
     )
@@ -161,3 +177,149 @@ def test_values_match_the_signal_order(client: TestClient) -> None:
     frame = client.get("/api/live").json()
     ambient = frame["values"][SIGNAL_INDEX["CELL.ambient_temp"]]
     assert 18 < ambient < 26
+
+
+def test_alarms_arrive_in_the_stream_and_are_counted(client: TestClient) -> None:
+    pause(client)
+    with client.websocket_connect(STREAM) as socket:
+        socket.receive_json()
+        client.post(
+            "/api/live/actions",
+            json={
+                "type": "fault",
+                "kind": "rotor_unbalance",
+                "target": "M-401",
+                "ramp": 0,
+            },
+        )
+        client.post("/api/live/step", json={"seconds": 20})
+        frames = [socket.receive_json() for _ in range(2)]
+    events = [event for frame in frames for event in frame["events"]]
+    assert [event["kind"] for event in events][:2] == ["action", "alarm"]
+    assert events[1]["data"]["signal"] == "P-401.vibration"
+    assert frames[-1]["event_count"] == len(events)
+
+
+@pytest.fixture
+def quick_store(tmp_path: Path) -> Iterator[TelemetryStore]:
+    store = TelemetryStore(tmp_path / "live.db")
+    yield store
+    store.close()
+
+
+def test_the_run_pauses_when_nobody_watches(
+    quick_store: TelemetryStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(live_module, "IDLE_TIMEOUT", 0.3)
+
+    async def scenario() -> tuple[bool, bool]:
+        live = LiveSession(quick_store)
+        await live.start()
+        async with live.subscribe():
+            await asyncio.sleep(0.8)
+            watched = live.running
+        await asyncio.sleep(0.8)
+        unwatched = live.running
+        await live.stop()
+        return watched, unwatched
+
+    assert asyncio.run(scenario()) == (True, False)
+
+
+def test_a_full_session_stops(
+    quick_store: TelemetryStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(live_module, "MAX_DURATION", 20.0)
+
+    async def scenario() -> dict[str, Any]:
+        live = LiveSession(quick_store)
+        await live.start()
+        await live.set_speed(100)
+        await asyncio.sleep(0.8)
+        frame = await live.state()
+        await live.stop()
+        return frame
+
+    frame = asyncio.run(scenario())
+    assert frame["full"] and not frame["running"]
+    assert 20 <= frame["t"] < 45
+
+
+def test_the_run_pauses_when_storage_stays_broken(
+    quick_store: TelemetryStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(live_module, "MAX_PENDING", 50)
+
+    def broken(*_: Any) -> None:
+        raise OSError("disk full")
+
+    async def scenario() -> bool:
+        live = LiveSession(quick_store)
+        await live.start()
+        await live.set_speed(100)
+        monkeypatch.setattr(quick_store, "append", broken)
+        await asyncio.sleep(2.5)
+        running = live.running
+        monkeypatch.undo()
+        await live.stop()
+        return running
+
+    assert asyncio.run(scenario()) is False
+
+
+def test_shutdown_stores_everything_once(quick_store: TelemetryStore) -> None:
+    async def scenario() -> tuple[int, float]:
+        live = LiveSession(quick_store)
+        await live.start()
+        await live.set_speed(300)
+        for _ in range(4):
+            await asyncio.sleep(0.15)
+            await live.apply(ResetTrips())
+        await live.stop()
+        return live.session_id, live.frame([])["t"]
+
+    session, end = asyncio.run(scenario())
+    [series] = quick_store.query(session, ["CELL.power"], 0, int(end))
+    assert series.t == list(range(series.t[0], int(end) + 1))
+    actions = [e for e in quick_store.list_events(session) if e["kind"] == "action"]
+    assert len(actions) == 4
+
+
+def test_a_failed_reset_keeps_the_old_session(
+    quick_store: TelemetryStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(**_: Any) -> None:
+        raise OSError("disk full")
+
+    async def scenario() -> tuple[int, int, float]:
+        live = LiveSession(quick_store)
+        await live.start()
+        await live.set_running(False)
+        await live.step(30)
+        before = live.session_id
+        monkeypatch.setattr(quick_store, "apply_retention", broken)
+        with pytest.raises(OSError):
+            await live.reset(name="next")
+        await live.step(30)
+        await live.stop()
+        return before, live.session_id, live.frame([])["t"]
+
+    before, after, end = asyncio.run(scenario())
+    assert before == after and end > 60
+    [series] = quick_store.query(before, ["CELL.power"], 0, 100)
+    assert series.t == list(range(1, int(end) + 1))
+
+
+def test_slow_speeds_do_not_run_fast(quick_store: TelemetryStore) -> None:
+    async def scenario() -> tuple[float, float]:
+        live = LiveSession(quick_store)
+        await live.start()
+        await live.set_speed(0.1)
+        start, clock = (await live.state())["t"], time.monotonic()
+        await asyncio.sleep(3.0)
+        end, elapsed = (await live.state())["t"], time.monotonic() - clock
+        await live.stop()
+        return end - start, elapsed
+
+    simulated, elapsed = asyncio.run(scenario())
+    assert simulated == pytest.approx(0.1 * elapsed, rel=0.1)

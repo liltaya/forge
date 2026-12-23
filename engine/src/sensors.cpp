@@ -1,5 +1,6 @@
 #include "forge/sensors.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <limits>
@@ -110,7 +111,9 @@ std::vector<double> true_values(
         1e-3 * f.robot_power[0],
         1e-3 * f.robot_power[1],
         y[die_temperature],
-        state.cycle_time,
+        // A stroke that is overdue counts as a long cycle.
+        state.last_cycle_start < 0.0
+            ? 0.0 : std::max(state.cycle_time, time - state.last_cycle_start),
         1e3 * ram_travel(plant.parameters(), state),
         1e-5 * f.oil_pressure,
         y[oil_temperature],

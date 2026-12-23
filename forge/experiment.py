@@ -4,15 +4,14 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import asdict, dataclass
-from typing import Any
+from dataclasses import dataclass
 
 import numpy as np
 
 from forge.actions import InjectFault, Scenario
 from forge.alarms import AlarmEvent, AlarmMonitor
 from forge.registry import SIGNAL_INDEX, SIGNALS
-from forge.run import Array, Run, Samples
+from forge.run import STEP, Array, Run, Samples
 
 RECORD_PERIOD = 1.0  # s
 WINDOW = 60  # samples in the trailing mean used to compare runs
@@ -28,12 +27,15 @@ class Result:
 
 @dataclass(frozen=True, slots=True)
 class Departure:
-    """First time a signal left the healthy run, and how far it went."""
+    """First time a signal left the healthy run, and how far it went.
+
+    `change` is None when the reading stopped arriving and never differed before.
+    """
 
     signal: str
     equipment: str
     time: float
-    change: float
+    change: float | None
     threshold: float
 
 
@@ -82,8 +84,9 @@ def run_scenario(scenario: Scenario, *, include_faults: bool = True) -> Result:
 
 
 def _advance_to(run: Run, time: float, pieces: list[Samples]) -> None:
-    # At most ten minutes at a time, so a long run does not hold every sample.
-    while (remaining := time - run.time) > 1e-9:
+    # At most ten minutes at a time, so a long run does not hold every sample. Less
+    # than half a step rounds to nothing and would never finish.
+    while (remaining := time - run.time) >= STEP / 2:
         pieces.append(run.advance(min(remaining, 600.0)).every(RECORD_PERIOD))
 
 
@@ -119,6 +122,10 @@ def propagation(
     differences would report that shift at once, so trailing one-minute means are
     compared. The threshold is the larger of three sensor standard deviations and
     three times the scatter of the healthy mean.
+
+    A one-minute mean reacts to a large change sooner than to a small one, so the
+    order of departures less than a minute apart carries no meaning. In a cold run
+    the warm-up counts as scatter and hides slow signals.
     """
     out: list[Departure] = []
     a, b = _trailing_mean(healthy.measured), _trailing_mean(faulty.measured)
@@ -142,7 +149,7 @@ def propagation(
             continue
         rest = change[onset:]
         largest = (
-            0.0 if np.all(np.isnan(rest)) else float(rest[np.nanargmax(np.abs(rest))])
+            None if np.all(np.isnan(rest)) else float(rest[np.nanargmax(np.abs(rest))])
         )
         out.append(
             Departure(
@@ -175,7 +182,3 @@ def _first_sustained(flags: Iterable[np.bool_], length: int) -> int | None:
         if run == length:
             return index - length + 1
     return None
-
-
-def as_dict(alarm: AlarmEvent) -> dict[str, Any]:
-    return asdict(alarm)

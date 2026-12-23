@@ -9,21 +9,50 @@
 namespace forge {
 namespace {
 
-constexpr std::uint64_t snapshot_magic = 0x464f524745303031ULL;  // "FORGE001"
+constexpr std::uint64_t snapshot_magic = 0x464f524745303032ULL;  // "FORGE002"
+
+struct SnapshotHeader {
+    std::uint64_t magic = snapshot_magic;
+    double step = 0.0;   // time is counted in steps, so they must match
+};
 
 void require(bool condition, const char* message) {
     if (!condition) throw std::invalid_argument(message);
+}
+
+void check_fault(const Fault& fault) {
+    const auto kind = static_cast<std::uint32_t>(fault.kind);
+    require(kind < static_cast<std::uint32_t>(FaultKind::count), "unknown fault");
+    require(fault.severity > 0.0 && fault.severity <= 1.0, "severity must be above 0 and at most 1");
+    require(fault.ramp >= 0.0 && fault.ramp <= 1e6, "ramp must be between 0 and 1e6 s");
+    require(fault.start >= 0.0 && std::isfinite(fault.start), "start must not be negative");
+
+    std::size_t targets = 1;
+    if (fault.kind == FaultKind::motor_cooling_blocked || fault.kind == FaultKind::bearing_wear
+        || fault.kind == FaultKind::rotor_unbalance) {
+        targets = machine_count;
+    } else if (fault.kind == FaultKind::sensor_drift) {
+        targets = signal_table().size();
+    } else if (fault.kind == FaultKind::communication_loss) {
+        targets = equipment_table().size();
+    }
+    require(fault.target < targets, "fault target does not exist");
+    if (fault.kind == FaultKind::sensor_drift) {
+        require(signal_table()[fault.target].physical, "this value does not come from a sensor");
+    }
 }
 
 }  // namespace
 
 Simulation::Simulation(const PlantParameters& parameters, const RunOptions& options)
     : plant_(parameters), options_(options) {
-    // The fastest motor mode has a time constant of 4.8 ms. RK4 is stable up to
-    // 2.79 time constants, Heun and Euler up to 2.
-    const double longest = options.method == Method::rk4 ? 0.01 : 0.005;
+    // The fastest mode is M-301 settling to its slip, 210 per second. The smoothed
+    // friction of a heavy, jammed belt near standstill reaches about 460 with the
+    // most extreme parameters. RK4 is stable up to 2.79 divided by that rate, Heun
+    // and Euler up to 2.
+    const double longest = options.method == Method::rk4 ? 0.005 : 0.004;
     require(options.step >= 1e-4, "step must be at least 0.0001 s");
-    require(options.step <= longest, "step is too long for this method (0.01 s for rk4, 0.005 s otherwise)");
+    require(options.step <= longest, "step is too long for this method (0.005 s for rk4, 0.004 s otherwise)");
     const double ratio = options.sample_period / options.step;
     require(ratio >= 0.999 && ratio <= 1e6, "sample_period must be at least one step");
     require(std::abs(ratio - std::round(ratio)) < 1e-6, "sample_period must be a whole number of steps");
@@ -79,33 +108,18 @@ std::vector<Sample> Simulation::take_samples() {
 }
 
 void Simulation::set_controls(const Controls& c) {
-    require(c.conveyor_speed >= 0.0 && c.conveyor_speed <= 1.2, "conveyor_speed must be between 0 and 1.2");
-    require(c.pump_speed >= 0.0 && c.pump_speed <= 1.2, "pump_speed must be between 0 and 1.2");
+    // Above rated frequency the drive runs out of voltage, which is not modelled.
+    require(c.conveyor_speed >= 0.0 && c.conveyor_speed <= 1.0, "conveyor_speed must be between 0 and 1");
+    require(c.pump_speed >= 0.0 && c.pump_speed <= 1.0, "pump_speed must be between 0 and 1");
     require(c.feed_interval >= 2.0 && c.feed_interval <= 600.0, "feed_interval must be between 2 and 600 s");
     run_.state.controls = c;
+    // A shorter interval applies to the billet that is already on its way.
+    run_.state.next_feed = std::min(run_.state.next_feed, time() + c.feed_interval);
 }
 
 void Simulation::inject(const Fault& fault) {
-    const auto kind = static_cast<std::uint32_t>(fault.kind);
-    require(kind < static_cast<std::uint32_t>(FaultKind::count), "unknown fault");
-    require(fault.severity > 0.0 && fault.severity <= 1.0, "severity must be above 0 and at most 1");
-    require(fault.ramp >= 0.0 && fault.ramp <= 1e6, "ramp must be between 0 and 1e6 s");
-    require(fault.start >= 0.0 && std::isfinite(fault.start), "start must not be negative");
+    check_fault(fault);
     require(run_.state.fault_count < max_faults, "too many active faults");
-
-    std::size_t targets = 1;
-    if (fault.kind == FaultKind::motor_cooling_blocked || fault.kind == FaultKind::bearing_wear
-        || fault.kind == FaultKind::rotor_unbalance) {
-        targets = machine_count;
-    } else if (fault.kind == FaultKind::sensor_drift) {
-        targets = signal_table().size();
-    } else if (fault.kind == FaultKind::communication_loss) {
-        targets = equipment_table().size();
-    }
-    require(fault.target < targets, "fault target does not exist");
-    if (fault.kind == FaultKind::sensor_drift) {
-        require(signal_table()[fault.target].physical, "this value does not come from a sensor");
-    }
     run_.state.faults[run_.state.fault_count++] = fault;
 }
 
@@ -138,7 +152,8 @@ std::vector<double> Simulation::waveform(
     MachineId machine, double sample_rate, std::size_t count
 ) const {
     require(machine < machine_count, "machine does not exist");
-    require(sample_rate >= 1000.0 && sample_rate <= 100000.0, "sample_rate must be between 1 and 100 kHz");
+    // The bearing bursts ring at a few kilohertz and would fold back below this.
+    require(sample_rate >= 8000.0 && sample_rate <= 100000.0, "sample_rate must be between 8 and 100 kHz");
     require(count >= 2 && count <= 262144, "count must be between 2 and 262144");
     const MachineParameters& parameters = plant_.parameters().machine[machine];
     return vibration_waveform(
@@ -150,19 +165,26 @@ std::vector<double> Simulation::waveform(
 
 std::string Simulation::snapshot() const {
     static_assert(std::is_trivially_copyable_v<RunState>);
-    std::string bytes(sizeof(snapshot_magic) + sizeof(RunState), '\0');
-    std::memcpy(bytes.data(), &snapshot_magic, sizeof(snapshot_magic));
-    std::memcpy(bytes.data() + sizeof(snapshot_magic), &run_, sizeof(RunState));
+    const SnapshotHeader header{snapshot_magic, options_.step};
+    std::string bytes(sizeof(header) + sizeof(RunState), '\0');
+    std::memcpy(bytes.data(), &header, sizeof(header));
+    std::memcpy(bytes.data() + sizeof(header), &run_, sizeof(RunState));
     return bytes;
 }
 
 void Simulation::restore(const std::string& bytes) {
-    std::uint64_t magic = 0;
-    require(bytes.size() == sizeof(magic) + sizeof(RunState), "snapshot has the wrong size");
-    std::memcpy(&magic, bytes.data(), sizeof(magic));
-    require(magic == snapshot_magic, "not a FORGE snapshot");
-    std::memcpy(&run_, bytes.data() + sizeof(magic), sizeof(RunState));
-    require(run_.state.fault_count <= max_faults, "snapshot is damaged");
+    SnapshotHeader header;
+    require(bytes.size() == sizeof(header) + sizeof(RunState), "snapshot has the wrong size");
+    std::memcpy(&header, bytes.data(), sizeof(header));
+    require(header.magic == snapshot_magic, "not a FORGE snapshot");
+    require(header.step == options_.step, "snapshot was taken with another step");
+
+    // Checked before it replaces anything, because indices from it are used later.
+    RunState loaded;
+    std::memcpy(&loaded, bytes.data() + sizeof(header), sizeof(RunState));
+    require(loaded.state.fault_count <= max_faults, "snapshot is damaged");
+    for (std::uint32_t i = 0; i < loaded.state.fault_count; ++i) check_fault(loaded.state.faults[i]);
+    run_ = loaded;
     samples_.clear();
 }
 

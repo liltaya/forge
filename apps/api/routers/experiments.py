@@ -3,18 +3,18 @@
 from __future__ import annotations
 
 import asyncio
+from dataclasses import asdict
 
 import numpy as np
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, HTTPException
 
 from apps.api.schemas.history import (
     DepartureResponse,
     ExperimentResponse,
     RunResponse,
 )
-from apps.api.security import require_local_request
 from forge.actions import Scenario
-from forge.experiment import Result, as_dict, compare
+from forge.experiment import Result, compare
 from forge.registry import SIGNALS
 from forge.run import finite
 
@@ -23,7 +23,6 @@ MAX_POINTS = 720
 router = APIRouter(
     prefix="/api/experiments",
     tags=["experiments"],
-    dependencies=[Depends(require_local_request)],
 )
 
 # A run uses two cores for several seconds, so one at a time is enough.
@@ -63,7 +62,7 @@ def _response(result: Result, stride: int) -> RunResponse:
         mean = total / count
     return RunResponse(
         summary=result.summary,
-        alarms=[as_dict(alarm) for alarm in result.alarms],
+        alarms=[asdict(alarm) for alarm in result.alarms],
         values={
             signal.id: [finite(round(float(value), 4)) for value in mean[:, index]]
             for index, signal in enumerate(SIGNALS)

@@ -6,6 +6,7 @@ import csv
 import io
 import json
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pytest
@@ -84,6 +85,9 @@ def test_resolution_follows_the_span(store: TelemetryStore) -> None:
     assert store.query(session, ["CELL.power"], 0, 1000)[0].width == 1
     assert store.query(session, ["CELL.power"], 0, 10000)[0].width == 10
     assert store.query(session, ["CELL.power"], 0, 80000)[0].width == 60
+    assert (
+        store.query(session, ["CELL.power"], 0, 86400, max_points=300)[0].width == 300
+    )
 
 
 def test_unknown_names_are_rejected(store: TelemetryStore) -> None:
@@ -133,16 +137,25 @@ def test_csv_and_json_exports_agree(store: TelemetryStore) -> None:
     assert rows[1][flow] == "" and data["rows"][0][flow] is None
 
 
-def test_snapshots_restore_the_same_run(store: TelemetryStore) -> None:
-    session, run = new_session(store), Run()
-    run.advance(50)
-    store.save_snapshot(session, run.time, run.snapshot())
-    run.advance(50)
-    store.save_snapshot(session, run.time, run.snapshot())
+def test_writes_use_the_whole_key(store: TelemetryStore) -> None:
+    """A write must not get slower as the session grows."""
+    session = new_session(store)
+    plans: list[str] = []
 
-    assert store.snapshot_before(session, 10) is None
-    found = store.snapshot_before(session, 99)
-    assert found is not None and found[0] == 50
+    def explain(_c: Any, cursor: Any, statement: str, parameters: Any, *_: Any) -> None:
+        if statement.startswith(("DELETE FROM r", "INSERT INTO rollups")):
+            rows = cursor.connection.execute(
+                "EXPLAIN QUERY PLAN " + statement, parameters
+            )
+            plans.extend(
+                row[3] for row in rows if row[3].startswith(("SEARCH", "SCAN"))
+            )
+
+    sa.event.listen(store._engine, "before_cursor_execute", explain)
+    store.append(session, recorded(5))
+    assert plans
+    for plan in plans:
+        assert "session_id=? AND signal=?" in plan and "t>" in plan, plan
 
 
 def test_newer_schema_is_refused(tmp_path: Path) -> None:

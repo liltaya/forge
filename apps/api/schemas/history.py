@@ -41,7 +41,7 @@ class DepartureResponse(BaseModel):
     signal: str
     equipment: str
     time: float
-    change: float
+    change: float | None
     threshold: float
 
 
