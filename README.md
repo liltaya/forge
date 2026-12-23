@@ -77,8 +77,9 @@ The equations, parameters and limits of every model are in
 | Engine speed | about 1600 times real time on one 2.3 GHz core |
 | Deliberate errors put into the code to test the tests | 18 of 19 found |
 
-Two independent reviews of the first version found ten real defects that all tests had
-missed, among them a pump with an efficiency of 135 %. They are fixed and listed.
+Two separate AI reviews of the first version found ten real defects that all tests had
+missed, among them a pump with an efficiency of 135 %. They are fixed and listed. No
+person has reviewed the code yet.
 
 Details, commands and the defects are in
 [docs/validation.md](docs/validation.md).
@@ -116,7 +117,7 @@ npx playwright install chromium && npm run e2e
 
 ## How it was made
 
-The first version was written with an AI coding assistant from my brief.
+The first version was written by an AI coding assistant from my brief.
 [AI_ASSISTANCE.md](AI_ASSISTANCE.md) says what the assistant did and what I did.
 
 ## License

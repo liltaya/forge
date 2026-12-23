@@ -32,6 +32,8 @@ Results and commands are in `docs/validation.md`.
 
 ## What went wrong on the way
 
+These happened to the assistant while it built stage 1.
+
 - A test compared against garbage: it kept a reference into a temporary returned by
   `flows()`. Copying the value fixed it.
 - npm could not resolve the dependencies and ran for five minutes. The cause was
@@ -41,7 +43,7 @@ Results and commands are in `docs/validation.md`.
 - Half the turned parts were invisible from outside, because the direction of a lathe
   profile decides which side of a surface is drawn.
 - The label helper of drei raised DOM errors when a screen closed (D10).
-- Two independent reviews found ten defects that the tests had missed. The list is in
+- Two separate AI reviews found ten defects that the tests had missed. The list is in
   `docs/validation.md`.
 
 ## Known limitations

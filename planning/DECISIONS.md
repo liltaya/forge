@@ -2,6 +2,9 @@
 
 Status is `accepted` when built and tested, `proposed` when waiting for me.
 
+The AI assistant chose and wrote D01 to D12 during stage 1. I have not confirmed them
+yet. When I have checked one, I add my name and the date to it, or replace it.
+
 ## D01 The engine is a C++ library called in-process through pybind11
 
 Accepted, 23 Dec 2026.

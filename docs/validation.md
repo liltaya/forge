@@ -4,6 +4,9 @@ These checks show that the equations are solved correctly and that the code does
 [engineering-models.md](engineering-models.md) says. No measurement of a real machine
 was available, so nothing here shows that the plant behaves like a real one.
 
+The AI assistant ran every check on this page. I have not repeated any of them yet.
+When I do, it goes into the table in [AI_ASSISTANCE.md](../AI_ASSISTANCE.md).
+
 All numbers are from 23 December 2026, on a cloud machine with two cores of a 2.3 GHz
 Xeon, Linux, GCC 13 and Python 3.13.
 
@@ -87,7 +90,8 @@ data because writing twice is allowed. It would show as growing memory.
 
 ## Found by review
 
-Two independent reviews ran after the first version passed all its tests. What they
+Two more AI sessions, which had not seen the code being written, reviewed the first
+version after it had passed all its tests. No person has reviewed it yet. What they
 found is worth more than the pass count:
 
 | Finding | Consequence | Now |
