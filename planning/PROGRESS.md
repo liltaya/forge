@@ -2,22 +2,15 @@
 
 Read this first when picking the project up again.
 
-**State on 23 December 2026:** milestones 01 to 21 are built. Stage 1 waits at
-checkpoint A. Nothing is on GitHub yet.
+**State on 23 December 2026:** milestones 01 to 21 are built and the repository is
+public at <https://github.com/liltaya/forge>. Checkpoint A is decided (D12 in
+`DECISIONS.md`). Stage 2 arrives as pull requests, one milestone each.
 
-## Checkpoint A: decisions for Taya
+## Open with me
 
-Each has a recommendation, but the choice and the reason for it should be yours. Write
-both into `DECISIONS.md`.
-
-| # | Question | Options | Recommendation |
-|---|---|---|---|
-| C1 | When does the repository go public? | now, as work in progress; or at v0.1.0 | Now, with small pull requests from here on. The first commits are large because stage 1 was built in one day, and AI_ASSISTANCE.md says so. |
-| C2 | Is the forging process realistic enough? | keep the cold die and say so; heat the die to 250 to 300 °C and rework the interlock; call it a warm trimming press | Rework the die. It is a good first change to make yourself: one parameter group, one interlock, clear tests. |
-| C3 | PostgreSQL? | build and test it in M30; or drop it and stay with SQLite | Drop it, unless a job you want asks for it. Flask-service already shows PostgreSQL. |
-| C4 | How should people try it without installing? | engine compiled to WebAssembly on the portfolio site; or a recorded demo | WebAssembly. The engine has no dependencies, and a live demo is worth more than a video. It adds about one milestone. |
-| C5 | How far should machine learning go? | baselines only; or baselines against Isolation Forest | Both, but only keep Isolation Forest if it beats the baseline on runs it has not seen. The hydraulic leak is the test case: it costs 54 % more energy and raises no alarm. |
-| C6 | Tie one machine to a real data sheet? | yes, the pump or M-401; or keep typical values | Yes, the pump. It turns "typical" into "compared with a catalogue curve", which is the strongest validation available without hardware. |
+- The heated die (D12, C2). I make this change myself.
+- Review and merge each pull request. Nothing is merged for me.
+- The checks in `learning/OWNERSHIP.md`.
 
 ## What was built
 

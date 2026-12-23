@@ -49,9 +49,8 @@ flowchart LR
 | `apps/api` | HTTP, validation, access | physics |
 | `apps/web` | frames and series | how they were computed |
 
-There are no interfaces with a single implementation. The one place where a second
-implementation is planned is storage (PostgreSQL), and SQLAlchemy already is that
-abstraction.
+There are no interfaces with a single implementation. Storage is SQLite and nothing
+else.
 
 ## The step
 

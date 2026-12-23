@@ -2,7 +2,7 @@
 
 Status is `accepted` when built and tested, `proposed` when waiting for me.
 
-The AI assistant chose and wrote D01 to D12 during stage 1. I have not confirmed them
+The AI assistant chose and wrote D01 to D11 during stage 1. I have not confirmed them
 yet. When I have checked one, I add my name and the date to it, or replace it.
 
 ## D01 The engine is a C++ library called in-process through pybind11
@@ -19,7 +19,7 @@ Accepted, 23 Dec 2026.
   service down. The engine therefore throws on bad input and is run under ASan and
   UBSan.
 - **Revisit if:** a static demo for the portfolio site is wanted. The engine has no
-  dependencies, so an Emscripten build is realistic (see D12).
+  dependencies, so an Emscripten build is realistic. Decided in D12, C4.
 
 ## D02 One fixed-step RK4 for every continuous state
 
@@ -44,7 +44,7 @@ unloader and trips are updated once per step with the continuous state frozen.
 Events are therefore late by at most one step. Locating events exactly was
 rejected as more code than the error justifies.
 
-## D04 SQLite first, PostgreSQL later, no TimescaleDB, Redis or MQTT
+## D04 SQLite only, no PostgreSQL, TimescaleDB, Redis or MQTT
 
 Accepted, 23 Dec 2026.
 
@@ -55,8 +55,9 @@ Accepted, 23 Dec 2026.
 - **Redis** is for fan-out between processes. There is one process.
 - **MQTT** is for devices. There are none, and adding a broker would only move data
   from one part of a process to another.
-- SQLAlchemy keeps PostgreSQL possible. It becomes a tested path in M30 or it does
-  not get claimed.
+- **PostgreSQL** was left open until checkpoint A and then dropped (D12, C3). It is
+  not tested, so it is not claimed. SQLAlchemy Core stays because the queries are
+  written with it, not as a promise of a second database.
 
 ## D05 Telemetry frames are JSON, newest wins
 
@@ -109,6 +110,17 @@ power, which gave an efficiency of 135 %, and the energy audit did not notice, b
 it only checks that nothing is counted twice. Pump curves and motor data sheets are now
 fixed sets. The remaining parameters are fuzzed for stability.
 
-## D12 Open: decisions for checkpoint A
+## D12 Checkpoint A: what comes after stage 1
 
-Proposed. Listed with options in `PROGRESS.md`.
+Accepted, 23 Dec 2026. These six are mine. I chose from the options the assistant
+laid out in `PROGRESS.md`, and in each case I took its recommendation. Where I later
+find a reason of my own, or change my mind, I add it here.
+
+| # | Question | Decision |
+|---|---|---|
+| C1 | When does the repository go public? | Now, as work in progress. Changes arrive as small pull requests from here on. |
+| C2 | Is the forging process realistic enough? | No. The die gets heated to 250 to 300 °C and the interlock is reworked. I make this change myself. |
+| C3 | PostgreSQL? | Dropped. SQLite stays the only storage (see D04). |
+| C4 | How can people try it without installing? | The engine compiled to WebAssembly, running live on the portfolio site. |
+| C5 | How far does machine learning go? | z-score and EWMA baselines first. Isolation Forest stays only if it beats them on runs it has not seen. The hydraulic leak is the test case. |
+| C6 | Tie one machine to a real data sheet? | Yes, the coolant pump. |
