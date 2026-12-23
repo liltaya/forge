@@ -2,7 +2,7 @@
 
 Status is `accepted` when built and tested, `proposed` when waiting for me.
 
-The AI assistant chose and wrote D01 to D11 during stage 1. I have not confirmed them
+The AI assistant chose and wrote D01 to D11 during stage 1, and D13 after it. I have not confirmed them
 yet. When I have checked one, I add my name and the date to it, or replace it.
 
 ## D01 The engine is a C++ library called in-process through pybind11
@@ -124,3 +124,24 @@ find a reason of my own, or change my mind, I add it here.
 | C4 | How can people try it without installing? | The engine compiled to WebAssembly, running live on the portfolio site. |
 | C5 | How far does machine learning go? | z-score and EWMA baselines first. Isolation Forest stays only if it beats them on runs it has not seen. The hydraulic leak is the test case. |
 | C6 | Tie one machine to a real data sheet? | Yes, the coolant pump. |
+
+## D13 The coolant pump follows a catalogue, with the simplest curves that fit
+
+Accepted, 23 Dec 2026. Follows from D12, C6.
+
+- **Pump:** Pedrollo CP 160B, 1.5 kW, 60 Hz. It was chosen because its catalogue
+  prints the head as a table, and because 2 L/s lies in the middle of its curve.
+- **Head and power keep two terms each.** A third term lowers the largest error from
+  0.83 m to 0.57 m and from 48 W to 22 W. The table is rounded to 0.5 m and the power
+  was read off a graph to about 30 W, so the gain is inside the uncertainty of the
+  data. The analytic operating point also stays a one-line formula.
+- **Required suction head changes form,** from the square to the cube of the flow.
+  Here the simpler form was wrong by 0.6 m, three times the reading error.
+- **Consequence 1:** the real pump needs less suction head than the invented one, and
+  a 15-fold suction blockage no longer cavitated. Full severity of that fault now
+  means 25-fold. The fault is calibrated to cavitate. It is not a measured strainer.
+- **Consequence 2:** the real pump needs 1.3 kW at the shaft, not 1.1 kW. Experiment
+  001 was rerun and its report says what moved.
+- **Not from the catalogue:** the loop resistance, the motor data, and how much head
+  cavitation takes away.
+

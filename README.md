@@ -8,7 +8,7 @@ the cell, break it, and watch the damage travel from machine to machine.
 ![Overview of the cell after the coolant pump has tripped: billets queue on the belt, the press is held because the die is too hot, and three machines carry warning or alarm marks](docs/images/overview.png)
 
 The picture above is one fault: something blocks the cooling air of the 1.5 kW pump
-motor. It takes an hour to trip. Then the coolant stops, the die heats up, the press
+motor. It takes about 40 minutes to trip. Then the coolant stops, the die heats up, the press
 interlock holds, and the belt fills. Nothing in the code describes that chain. It
 comes out of the coupled equations.
 
@@ -71,8 +71,9 @@ The equations, parameters and limits of every model are in
 | Check | Result |
 |---|---|
 | Energy balance over one simulated hour | error of 4e-9 of the energy that went in |
-| Models against closed-form solutions, hand calculations and standards | 14 reference cases, all within their tolerance |
-| Engine tests with GCC and Clang, and under ASan and UBSan | 73 of 73 |
+| Models against closed-form solutions, hand calculations and standards | 17 reference cases, all within their tolerance |
+| Coolant pump against the catalogue curves of a real pump | head within 0.83 m, power within 48 W, suction head within 0.18 m |
+| Engine tests with GCC and Clang, and under ASan and UBSan | 76 of 76 |
 | Service tests, browser tests including axe on every screen | 97 of 97, 10 of 10 |
 | Engine speed | about 1600 times real time on one 2.3 GHz core |
 | Deliberate errors put into the code to test the tests | 18 of 19 found |
@@ -86,8 +87,9 @@ Details, commands and the defects are in
 
 ## Limitations
 
-- Nothing is validated against a real machine. The checks show that the equations are
-  solved correctly, not that they describe your pump.
+- Nothing is validated against a measurement. Only the coolant pump follows the
+  catalogue curves of a real pump, a Pedrollo CP 160B. Every other parameter is a
+  typical value.
 - Bearing and cavitation vibration levels are signal models, not predictions.
 - The die runs colder than real aluminium forging dies, which are heated.
 - Heat exchangers react instantly, branch flows are fixed shares, the die is one

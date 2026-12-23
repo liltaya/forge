@@ -81,7 +81,7 @@ INSTANTIATE_TEST_SUITE_P(
     AllFaults, FaultTest,
     testing::Values(
         Case{"MotorCoolingBlocked",
-             {FaultKind::motor_cooling_blocked, pump_motor, 1.0, start, 60.0}, 3600.0,
+             {FaultKind::motor_cooling_blocked, pump_motor, 1.0, start, 60.0}, 2000.0,
              {{"P-401.winding_temp", 40.0}, {"P-401.power", 0.005}}},
         Case{"BearingWear",
              {FaultKind::bearing_wear, pump_motor, 0.8, start, 600.0}, 1800.0,

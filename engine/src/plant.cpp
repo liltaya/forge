@@ -100,7 +100,7 @@ std::span<const FaultInfo> fault_table() {
         {"cooler_fan_failure", "Cooler fan failure", none,
          "The fan stops, leaving natural convection"},
         {"suction_blockage", "Pump suction blockage", none,
-         "Suction resistance grows 15-fold, so NPSH falls and the pump cavitates"},
+         "Suction resistance grows 25-fold, so NPSH falls and the pump cavitates"},
         {"sensor_drift", "Sensor drift", signal,
          "The reading moves away from the true value"},
         {"conveyor_obstruction", "Conveyor obstruction", none,
@@ -141,7 +141,7 @@ FaultEffects fault_effects(const PlantState& state, double time) {
                 out.unbalance[fault.target] += 24.0 * level;
                 break;
             case FaultKind::cooler_fan_failure: out.fan *= 1.0 - level; break;
-            case FaultKind::suction_blockage: out.suction_resistance += 14.0 * level; break;
+            case FaultKind::suction_blockage: out.suction_resistance += 24.0 * level; break;
             case FaultKind::conveyor_obstruction: out.obstruction_force += 3000.0 * level; break;
             case FaultKind::hydraulic_leak: out.leakage += 7.0 * level; break;
             // These two act on the measurement, in sensors.cpp.

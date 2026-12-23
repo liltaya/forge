@@ -2,21 +2,24 @@
 
 These checks show that the equations are solved correctly and that the code does what
 [engineering-models.md](engineering-models.md) says. No measurement of a real machine
-was available, so nothing here shows that the plant behaves like a real one.
+was available. One machine, the coolant pump, follows the published catalogue curves
+of a real pump. Everything else uses typical values, so nothing here shows that the
+plant as a whole behaves like a real one.
 
 The AI assistant ran every check on this page. I have not repeated any of them yet.
 When I do, it goes into the table in [AI_ASSISTANCE.md](../AI_ASSISTANCE.md).
 
-All numbers are from 23 December 2026, on a cloud machine with two cores of a 2.3 GHz
+All numbers are from 23 December 2026, after the pump was fitted to its catalogue
+curve, on a cloud machine with two cores of a 2.3 GHz
 Xeon, Linux, GCC 13 and Python 3.13.
 
 ## Suites
 
 | Suite | Command | Result |
 |---|---|---|
-| Engine, GCC 13 | `ctest --test-dir build/dev` | 73 of 73 |
-| Engine, Clang 18 | the same with `-DCMAKE_CXX_COMPILER=clang++` | 73 of 73 |
-| Engine under ASan and UBSan | `-DENABLE_SANITIZERS=ON` | 73 of 73, no reports |
+| Engine, GCC 13 | `ctest --test-dir build/dev` | 76 of 76 |
+| Engine, Clang 18 | the same with `-DCMAKE_CXX_COMPILER=clang++` | 76 of 76 |
+| Engine under ASan and UBSan | `-DENABLE_SANITIZERS=ON` | 76 of 76, no reports |
 | Service | `pytest` | 97 of 97 |
 | Interface logic | `npm test` in `apps/web` | 12 of 12 |
 | Browser, with axe on four screens | `npm run e2e` in `apps/web` | 10 of 10 |
@@ -35,6 +38,10 @@ on GitHub.
 | Motor temperatures, six hours | closed-form two-node steady state | 0.05 K |
 | Coolant flow | intersection of pump and system curve | 1e-6 |
 | Pump at other speeds | affinity laws | exact |
+| Pump head | catalogue table of a Pedrollo CP 160B, 9 points | 0.83 m, table rounded to 0.5 m |
+| Pump shaft power | the same catalogue, 5 points read off the curve | 48 W in 1.6 kW |
+| Pump required suction head | the same catalogue, 8 points read off the curve | 0.18 m |
+| Pump best efficiency | catalogue, 57 % | 56 % at 172 L/min |
 | Vapour pressure | steam-table values at 20, 25, 60 and 100 °C | within 1 % |
 | Suction head | hand calculation | 0.01 m |
 | Heat exchangers | log-mean temperature method, worked example | 1e-9, 1 W in 39.5 kW |
@@ -61,15 +68,18 @@ on GitHub.
 
 | Method | Step, ms | Tank error, K | Die error, K | Oil error, K | Energy residual | Speed |
 |---|---|---|---|---|---|---|
-| Euler | 1 | 0.0002 | 0.0198 | 0.0013 | 2e-05 | 2164x |
-| Euler | 2 | 0.0004 | 0.0138 | 0.0011 | 4e-05 | 4179x |
-| Euler | 4 | 0.0002 | 0.0084 | 0.0001 | 9e-05 | 7837x |
-| Heun | 1 | 0.0002 | 0.0195 | 0.0016 | 8e-09 | 1398x |
-| Heun | 2 | 0.0005 | 0.0142 | 0.0016 | 7e-08 | 2734x |
-| Heun | 4 | 0.0003 | 0.0094 | 0.0012 | 9e-07 | 5193x |
-| RK4 | 1 | 0.0002 | 0.0195 | 0.0016 | 2e-10 | 798x |
-| **RK4** | **2** | 0.0005 | 0.0142 | 0.0016 | 4e-09 | 1602x |
-| RK4 | 5 | 0.0033 | 0.1741 | 0.0007 | 3e-07 | 3771x |
+| Euler | 1 | 0.0002 | 0.0198 | 0.0014 | 2e-05 | 2157x |
+| Euler | 2 | 0.0004 | 0.0138 | 0.0011 | 4e-05 | 3776x |
+| Euler | 4 | 0.0002 | 0.0084 | 0.0001 | 8e-05 | 7359x |
+| Heun | 1 | 0.0002 | 0.0196 | 0.0017 | 8e-09 | 1263x |
+| Heun | 2 | 0.0005 | 0.0143 | 0.0017 | 7e-08 | 2601x |
+| Heun | 4 | 0.0003 | 0.0094 | 0.0010 | 8e-07 | 5024x |
+| RK4 | 1 | 0.0002 | 0.0196 | 0.0017 | 2e-10 | 710x |
+| **RK4** | **2** | 0.0005 | 0.0143 | 0.0017 | 4e-09 | 1436x |
+| RK4 | 5 | 0.0033 | 0.1746 | 0.0008 | 2e-07 | 3035x |
+
+The speed column varies by about 15 % from run to run on this shared machine. The
+other columns repeat exactly.
 
 The temperature errors do not depend on the method. They come from events such as a
 press stroke, which begin up to one step late. A higher order buys a tighter energy

@@ -76,15 +76,37 @@ Cavitation starts when the margin between available and required suction head is
 used up:
 
 $$NPSH_a = \frac{p_{atm} - p_v(\theta)}{\rho g} + z - R_s Q^2, \qquad
-NPSH_r = c_0 n^2 + c_1 Q^2$$
+NPSH_r = c_0 n^2 + c_1 \frac{Q^3}{n}$$
 
 $p_v$ is the Antoine equation for water. A smooth intensity runs from 0 at a margin
 of 0.5 m to 1 at -1.5 m. It removes up to 35 % of the head and adds broadband
 vibration. Below one metre of available suction head the flow chokes, since the
 suction pressure cannot fall under the vapour pressure.
 
-**Assumptions and limits.** The intensity curve and the 35 % are engineering
-judgement, not a correlation. The coolant is treated as water with constant
+**The pump is a real one.** The curves are fitted to a Pedrollo CP 160B, a 1.5 kW
+end-suction pump, at 60 Hz and 3450 1/min (Pedrollo, General Catalogue 60 Hz, pages
+73 and 74). `experiments/pump_fit.py` holds the catalogue points and does the fit, and
+the engine tests compare the model with every point.
+
+| Curve | Catalogue gives | Points | Largest error of the model |
+|---|---|---|---|
+| Head | a table, rounded to 0.5 m | 9, from 0 to 220 L/min | 0.83 m |
+| Shaft power | a curve, read by eye to about 0.03 kW | 5 | 48 W |
+| Required suction head | a curve, read by eye to about 0.15 m | 8 | 0.18 m |
+| Best efficiency | 57 % for the best size | 1 | model 56 % at 172 L/min |
+
+A third term in the head curve would lower its error to 0.57 m, and a third term in
+the power curve to 22 W. Both gains are smaller than the rounding and reading errors,
+so the two-term curves stay. The suction head is different: the catalogue curve rises
+with the cube of the flow, and the square that the first version used was off by
+0.6 m.
+
+The loop resistance is not from a catalogue. It is chosen so that this pump delivers
+2 L/s.
+
+**Assumptions and limits.** A catalogue curve is the manufacturer's statement with a
+tolerance (EN ISO 9906 Grade 3B), not a measurement of one pump. The intensity curve
+and the 35 % are engineering judgement, not a correlation. The coolant is treated as water with constant
 density. Shaft power is not reduced by cavitation. Erosion of the impeller is not
 modelled, and boiling is not either: results with coolant above about 95 °C mean
 nothing.
@@ -212,7 +234,7 @@ Faults change physical parameters. They never write to an output.
 | Bearing wear | damage rises by the severity over the ramp |
 | Rotor unbalance | residual unbalance x 25 |
 | Cooler fan failure | fan speed 0, air side falls to natural convection |
-| Pump suction blockage | suction resistance x 15 |
+| Pump suction blockage | suction resistance x 25 |
 | Conveyor obstruction | 3000 N extra drag |
 | Internal hydraulic leak | leakage x 8 |
 | Sensor drift | offset on one reading, physics untouched |

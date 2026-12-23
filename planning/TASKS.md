@@ -10,7 +10,7 @@
 
 ## Stage 2, in order
 
-- [ ] M34 Coolant pump fitted to a catalogue curve
+- [x] M34 Coolant pump fitted to a catalogue curve
 - [ ] M22 Energy analytics: totals, peak demand, cost with an editable tariff
 - [ ] M23 Dataset from many seeds and faults, split by run; z-score and EWMA detectors
 - [ ] M24 Envelope spectrum on screen; Isolation Forest against the baselines

@@ -14,7 +14,7 @@ struct PumpParameters {
     double shutoff_power;     // W
     double power_slope;       // W s/m^3, P = shutoff_power + power_slope * Q
     double npsh_required_0;   // m at zero flow
-    double npsh_required_q;   // s^2/m^5
+    double npsh_required_q;   // s^3/m^8, the catalogue curve rises with Q^3
     double cavitation_head_loss;  // largest fraction of head lost to cavitation
 
     double density;           // kg/m^3
@@ -73,8 +73,11 @@ inline double npsh_available(
 }
 
 inline double npsh_required(const PumpParameters& p, double speed, double flow) {
+    // Required head scales like head: NPSH(Q, n) = n^2 NPSH(Q / n, 1). The floor on
+    // n only matters while the pump is almost standing.
     const double n = speed / p.rated_speed;
-    return p.npsh_required_0 * n * n + p.npsh_required_q * flow * flow;
+    const double q = std::abs(flow);
+    return p.npsh_required_0 * n * n + p.npsh_required_q * q * q * q / std::max(n, 0.05);
 }
 
 // 0 without cavitation, 1 when fully developed. Starts 0.5 m before the margin is

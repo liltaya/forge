@@ -84,13 +84,60 @@ TEST(PumpTest, AffinityLaws) {
             pump_shaft_torque(p, n * w, n * q), n * n * pump_shaft_torque(p, w, q), 1e-9
         );
         EXPECT_NEAR(pump_efficiency(p, n * w, n * q), pump_efficiency(p, w, q), 1e-9);
+        EXPECT_NEAR(npsh_required(p, n * w, n * q), n * n * npsh_required(p, w, q), 1e-9);
     }
 }
 
-TEST(PumpTest, EfficiencyIsPlausibleOverTheWholeCurve) {
-    const double peak = peak_efficiency(defaults.pump);
-    EXPECT_GT(peak, 0.45);
-    EXPECT_LT(peak, 0.65);
+// Pedrollo CP 160B at 3450 1/min, General Catalogue 60 Hz, pages 73 and 74. Heads
+// are the printed table, rounded there to 0.5 m. Power and NPSH were read off the
+// printed curves by eye, to about 0.03 kW and 0.15 m.
+constexpr double litres_per_minute = 1.0 / 60000.0;
+
+TEST(PumpTest, HeadFollowsTheCatalogueTable) {
+    const PumpParameters& p = defaults.pump;
+    const double table[][2] = {
+        {0, 37.0}, {50, 36.0}, {75, 35.5}, {100, 34.5}, {125, 33.5},
+        {150, 31.5}, {175, 29.0}, {200, 26.5}, {220, 23.0},
+    };
+    for (const auto& [flow, head] : table) {
+        EXPECT_NEAR(pump_head(p, p.rated_speed, flow * litres_per_minute), head, 0.85)
+            << flow << " L/min";
+    }
+}
+
+TEST(PumpTest, ShaftPowerFollowsTheCatalogueCurve) {
+    const PumpParameters& p = defaults.pump;
+    const double curve[][2] = {{50, 980}, {100, 1190}, {150, 1420}, {200, 1570}, {220, 1590}};
+    for (const auto& [flow, power] : curve) {
+        const double torque = pump_shaft_torque(p, p.rated_speed, flow * litres_per_minute);
+        EXPECT_NEAR(torque * p.rated_speed, power, 50.0) << flow << " L/min";
+    }
+}
+
+TEST(PumpTest, RequiredSuctionHeadFollowsTheCatalogueCurve) {
+    const PumpParameters& p = defaults.pump;
+    const double curve[][2] = {
+        {50, 1.5}, {100, 1.85}, {125, 2.1}, {150, 2.7},
+        {175, 3.45}, {200, 4.65}, {220, 5.85}, {240, 7.45},
+    };
+    for (const auto& [flow, npsh] : curve) {
+        EXPECT_NEAR(npsh_required(p, p.rated_speed, flow * litres_per_minute), npsh, 0.2)
+            << flow << " L/min";
+    }
+}
+
+TEST(PumpTest, BestEfficiencyIsWhereTheCataloguePutsIt) {
+    // The catalogue marks 57 % as the best point of the CP 160 sizes, between 170
+    // and 200 L/min.
+    const PumpParameters& p = defaults.pump;
+    EXPECT_NEAR(peak_efficiency(p), 0.57, 0.02);
+    double best = 0.0, best_flow = 0.0;
+    for (double flow = 50.0; flow <= 220.0; flow += 1.0) {
+        const double e = pump_efficiency(p, p.rated_speed, flow * litres_per_minute);
+        if (e > best) { best = e; best_flow = flow; }
+    }
+    EXPECT_GT(best_flow, 160.0);
+    EXPECT_LT(best_flow, 200.0);
 }
 
 TEST(PumpTest, AvailableSuctionHeadByHand) {

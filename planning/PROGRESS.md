@@ -17,7 +17,7 @@ public at <https://github.com/liltaya/forge>. Checkpoint A is decided (D12 in
 | Milestones | Result | Check |
 |---|---|---|
 | 01 | portfolio analysis, specification, plan | this directory |
-| 02 to 11 | C++ engine: models, line logic, nine faults, sensors, snapshots | 73 tests, energy balance 4e-9 |
+| 02 to 11 | C++ engine: models, line logic, nine faults, sensors, snapshots | 76 tests, energy balance 4e-9 |
 | 12 to 15 | bindings, storage, live session, API, twin runs | 97 tests |
 | 16 to 21 | interface with four screens | 12 logic tests, 10 browser tests, screenshots inspected |
 

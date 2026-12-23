@@ -75,14 +75,18 @@ PlantParameters default_parameters() {
         .oil_capacity = 230.0e3, .oil_rate = 1140.0, .oil_to_air = 10.0,
         .maximum_oil_temperature = 80.0,
     };
+    // Pedrollo CP 160B, 1.5 kW, at 60 Hz and 3450 1/min. Curves fitted to the
+    // General Catalogue 60 Hz, pages 73 and 74, by experiments/pump_fit.py. The
+    // cavitation head loss is not from the catalogue.
     p.pump = {
-        .rated_speed = 364.4, .shutoff_head = 38.0, .head_curve = 2.0e6,
-        .shutoff_power = 500.0, .power_slope = 2.85e5,
-        .npsh_required_0 = 1.2, .npsh_required_q = 0.5e6, .cavitation_head_loss = 0.35,
+        .rated_speed = 361.28, .shutoff_head = 37.22, .head_curve = 0.9956e6,
+        .shutoff_power = 818.0, .power_slope = 2.215e5,
+        .npsh_required_0 = 1.30, .npsh_required_q = 9.32e7, .cavitation_head_loss = 0.35,
         .density = 998.0, .gravity = 9.81,
     };
+    // The resistance is chosen so that the catalogue pump delivers 2 L/s.
     p.loop = {
-        .resistance = 7.3e6, .suction_resistance = 0.2e6, .fluid_inertia = 3.2e7,
+        .resistance = 8.4e6, .suction_resistance = 0.2e6, .fluid_inertia = 3.2e7,
         .suction_height = 1.5, .atmospheric_pressure = 101325.0,
     };
     p.cooling = {
