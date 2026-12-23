@@ -17,11 +17,13 @@ export function useCell(update: (moment: Moment, state: RootState) => void): voi
   useFrame((state, delta) => {
     const { frame, previous, receivedAt, interval } = useLive.getState();
     if (!frame) return;
-    const k = Math.min(1, (performance.now() - receivedAt) / interval);
+    const age = performance.now() - receivedAt;
+    const k = Math.min(1, age / interval);
     update(
       {
         frame, cell: frame.cell, before: (previous ?? frame).cell, k,
-        dt: frame.running ? Math.min(delta, 0.1) : 0,
+        // Without fresh frames nothing is known, so nothing moves.
+        dt: frame.running && age < 1000 ? Math.min(delta, 0.1) : 0,
       },
       state,
     );

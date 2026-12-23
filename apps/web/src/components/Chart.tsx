@@ -28,7 +28,6 @@ export interface Marker {
 interface ChartProps {
   x: number[];
   lines: Line[];
-  unit: string;
   height: number;
   rules?: Rule[];
   markers?: Marker[];
@@ -55,7 +54,7 @@ export function Chart(props: ChartProps) {
   // Rebuilt when the set of lines changes, updated in place when only data does.
   useEffect(() => {
     const element = host.current!;
-    const { lines, unit, sync, xLabel = 'time' } = latest.current;
+    const { lines, sync, xLabel = 'time' } = latest.current;
     const axis = { stroke: css('--mute'), font: FONT, ticks: { stroke: css('--line-strong'), width: 1, size: 4 } };
 
     const series: uPlot.Series[] = [{}];
@@ -125,7 +124,6 @@ export function Chart(props: ChartProps) {
       dataOf(latest.current),
       element,
     );
-    void unit;
     const reset = () => latest.current.onZoom?.(null);
     chart.over.addEventListener('dblclick', reset);
     plot.current = chart;

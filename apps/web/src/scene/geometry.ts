@@ -34,9 +34,6 @@ export const torus = (r: number, tube: number, at: Vec, axis: Axis = 'y', segmen
     AXIS[axis],
   );
 
-export const sphere = (r: number, at: Vec, segments = 18) =>
-  place(new THREE.SphereGeometry(r, segments, segments / 2), at);
-
 /** Turned part: [radius, position] pairs along an axis. */
 export function turned(profile: [number, number][], at: Vec, axis: Axis = 'y', segments = 40) {
   // Faces point outwards only when the profile runs towards +y, so a profile that

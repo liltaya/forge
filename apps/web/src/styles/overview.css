@@ -63,7 +63,8 @@
 .walk-hint { position: absolute; left: 12px; bottom: 12px; padding: 4px 8px; background: rgba(21, 24, 27, 0.9); }
 .no-3d { display: grid; place-content: center; gap: 4px; height: 100%; padding: 24px; text-align: center; }
 
-.tag-anchor, .sensor-anchor { pointer-events: none; }
+.anchors { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.anchor { position: absolute; left: 0; top: 0; visibility: hidden; will-change: transform; }
 .tag-button {
   height: auto;
   padding: 0;
@@ -186,7 +187,7 @@
 @media (max-width: 1240px) {
   .topbar { gap: 12px; }
   .topbar nav a { padding: 0 8px; }
-  .topbar-state span:first-child:not(:only-child) { display: none; }
+  .topbar-session { display: none; }
   .overview, .overview[data-list="closed"] { grid-template-columns: 58px minmax(0, 1fr) 290px; }
   .timeline { grid-template-columns: minmax(0, 1fr) 300px; }
 }

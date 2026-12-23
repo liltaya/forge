@@ -15,7 +15,7 @@ export function parse(hash: string): Route {
   const known = ['overview', 'inspect', 'telemetry', 'lab'].includes(screen);
   return {
     screen: known ? (screen as Screen) : 'overview',
-    equipment: decodeURIComponent(equipment) || DEFAULT_EQUIPMENT,
+    equipment: equipment || DEFAULT_EQUIPMENT,
   };
 }
 
@@ -27,5 +27,3 @@ const subscribe = (listener: () => void) => {
 export function useRoute(): Route {
   return parse(useSyncExternalStore(subscribe, () => location.hash));
 }
-
-export const go = (hash: string) => { location.hash = hash; };

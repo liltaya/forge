@@ -90,6 +90,18 @@ test('an experiment shows how the fault spread', async ({ page, request }) => {
   await expect(page.locator('.spread-node[data-on="true"]')).toHaveCount(0);
 });
 
+test('changing screens leaves no errors behind', async ({ page, request }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await openPaused(page, request, '#/overview');
+  for (const hash of ['#/inspect/P-401', '#/inspect/PR-301', '#/telemetry', '#/overview', '#/lab']) {
+    await page.waitForTimeout(1500);
+    await page.evaluate((next) => { window.location.hash = next; }, hash);
+  }
+  await expect(page.getByRole('heading', { name: 'Experiment', exact: true })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 for (const hash of ['#/overview', '#/inspect/P-401', '#/telemetry', '#/lab']) {
   test(`no accessibility violations on ${hash}`, async ({ page, request }) => {
     await openPaused(page, request, hash);

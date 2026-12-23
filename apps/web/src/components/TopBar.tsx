@@ -52,20 +52,23 @@ export function TopBar() {
           </a>
         ))}
       </nav>
-      <div className="topbar-state" role="status">
+      <div className="topbar-state">
+        <span role="status">
+          {status === 'lost' && <span className="topbar-lost">Connection lost, trying again</span>}
+          {status === 'connecting' && 'Connecting'}
+          {status === 'open' && frame?.full && <span className="topbar-lost">24 hours simulated, start a new session</span>}
+          {error && <span className="topbar-lost">{error}</span>}
+        </span>
         {status === 'open' && frame && (
           <>
-            <span>Session {frame.session}</span>
+            <span className="topbar-session">Session {frame.session}</span>
             <span className="topbar-clock" title="Simulated time">{clock(frame.t)}</span>
           </>
         )}
-        {status === 'lost' && <span className="topbar-lost">Connection lost, trying again</span>}
-        {status === 'connecting' && <span>Connecting</span>}
-        {error && <span className="topbar-lost">{error}</span>}
       </div>
       <div className="transport" role="group" aria-label="Simulation">
         <button
-          type="button" className="button-primary" disabled={!frame}
+          type="button" className="button-primary" disabled={!frame || frame.full}
           onClick={() => run(() => api.run(!frame!.running))}
         >
           <Icon name={frame?.running ? 'pause' : 'play'} />

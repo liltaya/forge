@@ -1,6 +1,7 @@
 import { CameraControls, CameraControlsImpl, PerspectiveCamera } from '@react-three/drei';
 import { Canvas, useThree } from '@react-three/fiber';
 import { useEffect } from 'react';
+import { AnchorProjector } from './Anchors';
 import { MODELS } from './Cell';
 import { Effects } from './Effects';
 import { SIZE, VIEWPOINT } from './layout';
@@ -18,22 +19,27 @@ export default function Stage({ id, explode }: { id: EquipmentId; explode: numbe
   const robot = id === 'R-201' || id === 'R-202';
 
   return (
-    <Canvas shadows="percentage" dpr={quality === 'high' ? [1, 2] : 1} gl={{ antialias: false }} role="group" aria-label={`3D view of ${id}`}>
-      <color attach="background" args={['#0e1012']} />
-      <fog attach="fog" args={['#0e1012', 7, 15]} />
-      <PerspectiveCamera makeDefault fov={30} near={0.05} far={60} position={[3, 3, 6]} />
-      <CameraControls makeDefault minDistance={0.8} maxDistance={14} maxPolarAngle={Math.PI / 2 - 0.03} smoothTime={0.3} />
-      <Framing id={id} explode={explode} />
-      <Lights target={[0, 0, 0]} />
-      <MaterialMode />
-      <mesh rotation-x={-Math.PI / 2} receiveShadow material={M.floor}>
-        <circleGeometry args={[14, 64]} />
-      </mesh>
-      <gridHelper args={[12, 24, '#3a434a', '#272e33']} position={[0, 0.003, 0]} />
-      <Model explode={robot ? 0 : explode} />
-      {overlay === 'sensors' && explode < 0.05 && <SensorMarks only={id} origin />}
-      <Effects />
-    </Canvas>
+    <>
+      <Canvas shadows="percentage" dpr={quality === 'high' ? [1, 2] : 1} gl={{ antialias: false }} role="group" aria-label={`3D view of ${id}`}>
+        <color attach="background" args={['#0e1012']} />
+        <fog attach="fog" args={['#0e1012', 7, 15]} />
+        <PerspectiveCamera makeDefault fov={30} near={0.05} far={60} position={[3, 3, 6]} />
+        <CameraControls makeDefault minDistance={0.8} maxDistance={14} maxPolarAngle={Math.PI / 2 - 0.03} smoothTime={0.3} />
+        <Framing id={id} explode={explode} />
+        <Lights target={[0, 0, 0]} />
+        <MaterialMode />
+        <mesh rotation-x={-Math.PI / 2} receiveShadow material={M.floor}>
+          <circleGeometry args={[14, 64]} />
+        </mesh>
+        <gridHelper args={[12, 24, '#3a434a', '#272e33']} position={[0, 0.003, 0]} />
+        <Model explode={robot ? 0 : explode} />
+        <AnchorProjector />
+        <Effects />
+      </Canvas>
+      <div className="anchors">
+        {overlay === 'sensors' && explode < 0.05 && <SensorMarks only={id} origin />}
+      </div>
+    </>
   );
 }
 

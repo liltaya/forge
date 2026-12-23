@@ -26,6 +26,11 @@ export function duration(seconds: number): string {
   return `${(seconds / 3600).toFixed(1)}\u00a0h`;
 }
 
+/** Time since a fault. The comparison averages over a minute and resolves no less. */
+export function after(seconds: number): string {
+  return seconds < 60 ? 'within 1\u00a0min' : `after ${duration(seconds)}`;
+}
+
 const LEVEL_TEXT: Record<Level, string> = {
   normal: 'back to normal',
   warning: 'warning',

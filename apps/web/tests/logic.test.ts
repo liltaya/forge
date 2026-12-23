@@ -11,7 +11,7 @@ import type { Frame } from '../src/types';
 
 function frame(change: Partial<Frame> = {}): Frame {
   return {
-    type: 'frame', seq: 1, session: 1, t: 0, running: true, speed: 1, lag: 0, values: [1, null],
+    type: 'frame', seq: 1, session: 1, t: 0, running: true, speed: 1, full: false, lag: 0, values: [1, null],
     alarms: {}, events: [], event_count: 0, cell: {} as Frame['cell'], ...change,
   };
 }
@@ -108,6 +108,7 @@ describe('text', () => {
   it('falls back to the overview for unknown addresses', () => {
     expect(parse('#/inspect/PR-301')).toEqual({ screen: 'inspect', equipment: 'PR-301' });
     expect(parse('#/nonsense').screen).toBe('overview');
+    expect(parse('#/inspect/%E0%A4%A').screen).toBe('inspect');
   });
 });
 

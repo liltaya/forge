@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '../components/Icon';
-import { clock, duration } from '../format';
+import { after, clock, duration } from '../format';
 import type { Experiment, Registry } from '../types';
 
 // Plan of the cell, as in the 3D view seen from above.
@@ -59,7 +59,7 @@ export function Spread({ data, registry, until, onUntil, longest }: {
               <rect width={W} height={H} rx="2" />
               <text x="10" y="19" className="spread-id">{id}</text>
               <text x="10" y="36" className="spread-time">
-                {on ? `after ${duration(at!)}` : at === undefined ? 'unchanged' : 'not yet'}
+                {on ? after(at!) : at === undefined ? 'unchanged' : 'not yet'}
               </text>
             </g>
           );

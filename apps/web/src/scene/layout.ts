@@ -19,7 +19,7 @@ export const EQUIPMENT_IDS = Object.keys(POSITION) as EquipmentId[];
 export const BELT = { length: 11.6, height: 0.86, width: 0.62 };
 
 /** Footprint [width, depth] and height, for selection, tags and camera framing. */
-export const SIZE: Record<EquipmentId, { foot: [number, number]; height: number; centre?: Vec }> = {
+export const SIZE: Record<EquipmentId, { foot: [number, number]; height: number }> = {
   'CV-101': { foot: [12.3, 1.3], height: 1.15 },
   'R-201': { foot: [1.0, 1.0], height: 2.15 },
   'R-202': { foot: [1.0, 1.0], height: 2.15 },

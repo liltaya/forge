@@ -1,5 +1,5 @@
 import type {
-  Action, Experiment, Frame, LiveEvent, Registry, Scenario, Series, SessionInfo, SpectrumData,
+  Action, Experiment, LiveEvent, Registry, Scenario, Series, SessionInfo, SpectrumData,
 } from './types';
 
 export class ApiError extends Error {}
@@ -28,17 +28,15 @@ async function explain(response: Response): Promise<string> {
   return `Request failed with status ${response.status}`;
 }
 
-const post = <T = void>(path: string, body: unknown, signal?: AbortSignal) =>
+const post = <T = void>(path: string, body: unknown) =>
   request<T>(path, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
-    signal,
   });
 
 export const api = {
   registry: () => request<Registry>('/api/registry'),
-  frame: () => request<Frame>('/api/live'),
   run: (running: boolean) => post('/api/live/run', { running }),
   speed: (speed: number) => post('/api/live/speed', { speed }),
   step: (seconds: number) => post('/api/live/step', { seconds }),

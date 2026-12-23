@@ -20,7 +20,7 @@ function link(length: number, r0: number, r1: number, depth: number): THREE.Buff
   }).translate(0, 0, -depth / 2 + 0.015);
 }
 
-export function Robot({ index, base }: { index: 0 | 1; base?: [number, number, number] }) {
+export function Robot({ index }: { index: 0 | 1 }) {
   const origin = POSITION[index === 0 ? 'R-201' : 'R-202'];
   const [yaw, shoulder, elbow, wrist, left, right] = [
     useRef<THREE.Group>(null), useRef<THREE.Group>(null), useRef<THREE.Group>(null),
@@ -93,7 +93,7 @@ export function Robot({ index, base }: { index: 0 | 1; base?: [number, number, n
   });
 
   return (
-    <group position={base}>
+    <group>
       <Part geometry={g.pedestal} material="frame" />
       <group ref={yaw}>
         <Part geometry={g.turret} material="paint" />

@@ -132,6 +132,7 @@ export interface Frame {
   t: number;
   running: boolean;
   speed: number;
+  full: boolean;
   lag: number;
   values: (number | null)[];
   alarms: Record<string, Level>;
@@ -187,7 +188,7 @@ export interface Departure {
   signal: string;
   equipment: string;
   time: number;
-  change: number;
+  change: number | null;
   threshold: number;
 }
 

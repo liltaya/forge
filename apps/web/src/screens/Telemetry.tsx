@@ -30,14 +30,15 @@ export function Telemetry() {
 
   useEffect(() => { api.sessions().then(setSessions, () => undefined); }, [session]);
 
-  // Follows the run until the person zooms in, then stands still.
-  const tick = zoom ? 0 : Math.floor(now);
+  // Follows the run until the person zooms in. One request at a time: the next one
+  // starts after the last answer, so a slow answer is late and never thrown away.
   useEffect(() => {
     if (!session || !chosen.length) return;
-    const end = zoom ? zoom[1] : now;
-    const start = zoom ? zoom[0] : span === null ? 0 : Math.max(0, end - span);
     let live = true;
+    let timer = 0;
     const load = async () => {
+      const end = zoom ? zoom[1] : (useLive.getState().frame?.t ?? 0);
+      const start = zoom ? zoom[0] : span === null ? 0 : Math.max(0, end - span);
       try {
         const [main, second] = await Promise.all([
           api.series(session, chosen, start, end, 1200),
@@ -47,11 +48,11 @@ export function Telemetry() {
       } catch (reason) {
         if (live) setError((reason as Error).message);
       }
+      if (live && !zoom) timer = window.setTimeout(load, 500);
     };
-    const timer = window.setTimeout(load, 120);
+    void load();
     return () => { live = false; window.clearTimeout(timer); };
-    // `now` is sampled through `tick`.
-  }, [session, chosen, span, zoom, other, tick]);
+  }, [session, chosen, span, zoom, other]);
 
   const toggle = (id: string) =>
     setChosen((list) => (list.includes(id) ? list.filter((one) => one !== id) : [...list, id]));
@@ -179,9 +180,11 @@ function Plot({ unit, chosen, infos, data, other, width, range, markers, cursor,
     const main: Line = { label: series.signal, color, values: series.mean };
     if (width > 1) Object.assign(main, { low: series.minimum, high: series.maximum });
     const twin = data.other.find((one) => one.signal === series.signal);
-    if (!twin || twin.width !== series.width) return [main];
+    if (!twin?.t.length) return [main];
+    // An older session may only have coarser averages left.
     const at = new Map(twin.t.map((t, i) => [t, twin.mean[i] ?? null]));
-    return [main, { label: `${series.signal} before`, color, dashed: true, values: series.t.map((t) => at.get(t) ?? null) }];
+    const values = series.t.map((t) => at.get(t - (t % twin.width)) ?? null);
+    return [main, { label: `${series.signal} before`, color, dashed: true, values }];
   }), [data, chosen, unit, width]);
 
   // Limits are drawn when the chart holds one signal; with more it would be unclear
@@ -207,11 +210,15 @@ function Plot({ unit, chosen, infos, data, other, width, range, markers, cursor,
             </span>
           );
         })}
-        {other && <span className="hint">Dashed: session {other.id}</span>}
+        {other && (
+          <span className="hint">
+            {lines.some((line) => line.dashed) ? `Dashed: session ${other.id}` : `Session ${other.id} has no data here`}
+          </span>
+        )}
         <span className="plot-time">{x[index] !== undefined && clock(x[index]!)}</span>
       </div>
       <Chart
-        x={x} lines={lines} unit={unit} height={height} rules={rules} markers={markers} range={range}
+        x={x} lines={lines} height={height} rules={rules} markers={markers} range={range}
         sync="telemetry" onCursor={onCursor} onZoom={useCallback((next: [number, number] | null) => onZoom(next), [onZoom])}
         label={`${mine.map((series) => series.signal).join(', ')} in ${unit}`}
       />

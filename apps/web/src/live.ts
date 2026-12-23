@@ -47,7 +47,7 @@ let refetch = 0;
 export function receive(frame: Frame, now: number): void {
   const state = get();
   const fresh = state.frame?.session !== frame.session;
-  const paused = state.frame?.running !== frame.running;
+  const switched = state.frame?.running !== frame.running;
 
   set({
     frame,
@@ -77,7 +77,7 @@ export function receive(frame: Frame, now: number): void {
     });
   }
 
-  if (fresh || paused || !frame.running || now - lastReading >= READING_PERIOD) {
+  if (fresh || switched || !frame.running || now - lastReading >= READING_PERIOD) {
     lastReading = now;
     set({ readings: frame });
   }

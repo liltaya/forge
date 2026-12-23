@@ -59,8 +59,8 @@ export function Faults({ equipment }: { equipment: string }) {
       ))}
       {view?.tripped && (
         <div className="fault-active">
-          <span>{motor!.id} tripped<small>Winding reached 155 °C</small></span>
-          <button type="button" onClick={() => run(() => api.act({ type: 'reset_trips' }))}>Reset trip</button>
+          <span>{motor!.id} tripped<small>Winding reached {motor!.trip_temperature} °C</small></span>
+          <button type="button" onClick={() => run(() => api.act({ type: 'reset_trips' }))}>Reset all trips</button>
         </div>
       )}
       {view && view.damage > 0.02 && (

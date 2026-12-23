@@ -98,7 +98,7 @@ function OperatingPoint({ equipment }: { equipment: string }) {
   const speed = (name: 'conveyor_speed' | 'pump_speed', label: string) => (
     <label>
       {label} <output>{Math.round(controls[name] * 100)} %</output>
-      <Slider value={controls[name]} min={0} max={1.2} step={0.05} onCommit={(value) => set({ [name]: value })} />
+      <Slider value={controls[name]} min={0} max={1} step={0.05} onCommit={(value) => set({ [name]: value })} />
     </label>
   );
   const items = {
@@ -152,6 +152,8 @@ function Vibration({ machine, equipment }: { machine: string; equipment: string 
   const speed = useLive((state) => state.readings?.cell.machines.find((m) => m.id === machine)?.speed ?? 0);
   const sheet = useLive((state) => state.registry?.machines.find((m) => m.id === machine));
   const running = useLive((state) => state.readings?.running ?? false);
+  // While paused, only a step or a new session changes the spectrum.
+  const stopped = useLive((state) => (state.readings?.running ? null : state.readings?.t));
   const level = useLive((state) => state.readings?.alarms[`${equipment}.vibration`] ?? 'normal');
 
   useEffect(() => {
@@ -160,7 +162,7 @@ function Vibration({ machine, equipment }: { machine: string; equipment: string 
     void load();
     const timer = running ? window.setInterval(load, 1500) : 0;
     return () => { live = false; window.clearInterval(timer); };
-  }, [machine, running]);
+  }, [machine, running, stopped]);
 
   const limit = wide ? Infinity : 500;
   const shown = useMemo(() => {
@@ -185,7 +187,7 @@ function Vibration({ machine, equipment }: { machine: string; equipment: string 
         <button type="button" aria-pressed={wide} onClick={() => setWide(!wide)}>Full range</button>
       </div>
       <Chart
-        {...shown} unit="mm/s" height={170} xLabel="frequency" markers={wide ? [] : markers}
+        {...shown} height={170} xLabel="frequency" markers={wide ? [] : markers}
         label={`Vibration spectrum of ${machine}`}
       />
     </div>

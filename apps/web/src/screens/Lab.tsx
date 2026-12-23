@@ -3,7 +3,7 @@ import { api } from '../api';
 import { Chart } from '../components/Chart';
 import { StatusMark, Tag } from '../components/Tag';
 import { useAction } from '../components/useAction';
-import { clock, duration, reading } from '../format';
+import { after, clock, duration, reading } from '../format';
 import { useLive } from '../live';
 import type { Action, Departure, Experiment, Registry, Scenario, Signal } from '../types';
 import { Spread } from './Spread';
@@ -134,8 +134,8 @@ export function Lab() {
         <h3>Operating conditions</h3>
         <div className="lab-pair">
           {number('feed', 'Billet every', 's', 5, 60)}
-          {number('pump', 'Pump speed', '%', 30, 120, 5)}
-          {number('ambient', 'Ambient', '°C', -10, 45)}
+          {number('pump', 'Pump speed', '%', 30, 100, 5)}
+          {number('ambient', 'Ambient', '°C', 2, 45)}
           {number('seed', 'Seed', '', 0, 9999)}
         </div>
         <button type="submit" className="button-primary" disabled={busy}>
@@ -174,7 +174,7 @@ function Results({ data, scenario, registry }: { data: Experiment; scenario: Sce
   const first = useMemo(() => {
     // The clearest reading of every affected machine, in the order the fault reached
     // them, then the next clearest until six charts are full.
-    const clarity = (one: Departure) => Math.abs(one.change) / one.threshold;
+    const clarity = (one: Departure) => Math.abs(one.change ?? 0) / one.threshold;
     const ranked = data.propagation
       .filter((one) => infos.get(one.signal)!.unit !== 'mm' && one.signal !== 'CELL.power')
       .sort((a, b) => clarity(b) - clarity(a));
@@ -241,9 +241,9 @@ function Order({ data, infos, until }: { data: Experiment; infos: Map<string, Si
             const info = infos.get(departure.signal)!;
             return (
               <tr key={departure.signal} data-later={departure.time > until || undefined}>
-                <td>{clock(departure.time)}</td>
+                <td>{after(departure.time)}</td>
                 <th scope="row"><Tag id={info.equipment} /> {info.name}</th>
-                <td>{departure.change > 0 ? '+' : ''}{reading(departure.change, info)} {info.unit}</td>
+                <td>{departure.change === null ? 'no data' : `${departure.change > 0 ? '+' : ''}${reading(departure.change, info)} ${info.unit}`}</td>
               </tr>
             );
           })}
@@ -268,7 +268,7 @@ function Pair({ info, data, faultAt }: { info: Signal; data: Experiment; faultAt
         {info.equipment} {info.name.toLowerCase()}, {info.unit}
         {raised && <span className="hint"><StatusMark level={raised.level} />{raised.level} at {clock(raised.time)}</span>}
       </figcaption>
-      <Chart x={data.t} lines={lines} unit={info.unit} height={150} markers={markers} rules={rules} sync="lab"
+      <Chart x={data.t} lines={lines} height={150} markers={markers} rules={rules} sync="lab"
         label={`${info.id}, healthy run against the run with the fault`} />
     </figure>
   );

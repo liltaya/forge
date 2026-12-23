@@ -108,6 +108,7 @@ export function Piping() {
 
   useCell(({ frame, cell }) => {
     // Mean velocity in a 40 mm pipe.
+    // Missing readings leave the markers out.
     flow.current = (signalValue(frame, 'P-401.flow') ?? 0) / 6e4 / 1.257e-3;
     oil.current = ['closing', 'pressing', 'opening'].includes(cell.press) ? 1.4 : 0;
   });

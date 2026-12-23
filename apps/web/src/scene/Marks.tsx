@@ -1,5 +1,4 @@
 // Selection frame, equipment tags and the energy columns.
-import { Html } from '@react-three/drei';
 import { useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { Tag } from '../components/Tag';
@@ -7,16 +6,14 @@ import { reading } from '../format';
 import { useLive } from '../live';
 import { equipmentLevel } from '../status';
 import { useView, view } from '../view';
+import { Anchor } from './Anchors';
 import { box, merge } from './geometry';
 import { EQUIPMENT_IDS, POSITION, SIZE } from './layout';
 import type { EquipmentId } from './layout';
+import { COLUMN, CYAN } from './materials';
 import { signalValue, useCell } from './motion';
 import { SENSORS } from './sensors';
 
-const CYAN = new THREE.MeshBasicMaterial({ color: '#3cc8ea', toneMapped: false });
-const COLUMN = new THREE.MeshBasicMaterial({
-  color: '#3cc8ea', transparent: true, opacity: 0.34, toneMapped: false, depthWrite: false,
-});
 
 /** Corner brackets on the floor, like a selection in a CAD view. */
 export function SelectionFrame({ id }: { id: EquipmentId }) {
@@ -58,7 +55,7 @@ export function EquipmentTags() {
     const value = entry ? (readings?.values[entry.index] ?? null) : null;
     const anchor: [number, number, number] = id === 'CV-101' ? [1.2, 0.95, 0.3] : [x, height + 0.22, z];
     return (
-      <Html key={id} position={anchor} center zIndexRange={[20, 0]} className="tag-anchor">
+      <Anchor key={id} at={anchor}>
         <button
           type="button" className="tag-button" data-selected={selected === id}
           onClick={() => view.select(selected === id ? null : id)}
@@ -71,7 +68,7 @@ export function EquipmentTags() {
             </span>
           )}
         </button>
-      </Html>
+      </Anchor>
     );
   });
 }
@@ -84,7 +81,9 @@ export function EnergyColumns() {
 
   useCell(({ frame }) => {
     group.current?.children.forEach((column, i) => {
-      const power = signalValue(frame, OVERLAY_SIGNAL.energy![ids[i]!]!) ?? 0;
+      const power = signalValue(frame, OVERLAY_SIGNAL.energy![ids[i]!]!);
+      column.visible = power !== null;
+      if (power === null) return;
       const goal = Math.max(0.01, power * 0.18);
       column.scale.y += (goal - column.scale.y) * 0.18;
     });
@@ -114,7 +113,7 @@ export function SensorMarks({ only, origin }: { only?: EquipmentId; origin?: boo
     const [dx, dy, dz] = sensor.at;
     const labelled = only !== undefined || selected === sensor.equipment;
     return (
-      <Html key={sensor.name} position={[x + dx, y + dy, z + dz]} center zIndexRange={[15, 0]} className="sensor-anchor">
+      <Anchor key={sensor.name} at={[x + dx, y + dy, z + dz]}>
         <span className="sensor" data-labelled={labelled}>
           <span className="sensor-dot" />
           {labelled && (
@@ -129,7 +128,7 @@ export function SensorMarks({ only, origin }: { only?: EquipmentId; origin?: boo
             </span>
           )}
         </span>
-      </Html>
+      </Anchor>
     );
   });
 }

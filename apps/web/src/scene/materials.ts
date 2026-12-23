@@ -2,7 +2,7 @@
 // temperature turns dark, so only real values carry colour.
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { useView } from '../view';
 
 const standard = (color: string, roughness: number, metalness: number, extra = {}) =>
@@ -102,6 +102,11 @@ export const M = {
   wall: standard('#343a3e', 0.8, 0.1),
 } satisfies Record<string, THREE.MeshStandardMaterial>;
 
+export const CYAN = new THREE.MeshBasicMaterial({ color: '#3cc8ea', toneMapped: false });
+export const COLUMN = new THREE.MeshBasicMaterial({
+  color: '#3cc8ea', transparent: true, opacity: 0.34, toneMapped: false, depthWrite: false,
+});
+
 export type MaterialName = keyof typeof M;
 
 const beltTexture = beltMesh;
@@ -138,8 +143,16 @@ const base = new Map(
 );
 let mix = 0;
 
-/** Fades the shared materials. Mounted once per canvas. */
+/**
+ * Fades the shared materials. Mounted once per canvas. A shared material remembers
+ * every renderer that drew it, so it is released when the canvas goes away; three.js
+ * uploads it again for the next one.
+ */
 export function MaterialMode() {
+  useEffect(() => () => {
+    for (const material of [...Object.values(M), CYAN, COLUMN]) material.dispose();
+    for (const map of [beltMesh, fence, concrete]) map.dispose();
+  }, []);
   useFrame((_, dt) => {
     const goal = useView.getState().overlay === 'temperature' ? 1 : 0;
     if (mix === goal) return;

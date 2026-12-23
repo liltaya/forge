@@ -4,6 +4,7 @@ import type { ThreeEvent } from '@react-three/fiber';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { useView, view } from '../view';
+import { AnchorProjector } from './Anchors';
 import { Billets } from './Billets';
 import { Building } from './Building';
 import { Conveyor } from './Conveyor';
@@ -61,26 +62,31 @@ export default function Cell() {
   const quality = useView((state) => state.quality);
   const camera = useView((state) => state.camera);
   return (
-    <Canvas
-      shadows="percentage" dpr={quality === 'high' ? [1, 2] : 1}
-      gl={{ antialias: false, powerPreference: 'high-performance' }}
-      onPointerMissed={(event) => { if (event.detail === 2) view.select(null); }}
-      role="group" aria-label="3D view of the forging cell"
-    >
-      <color attach="background" args={['#0e1012']} />
-      {camera !== 'isometric' && <fog attach="fog" args={['#0e1012', 17, 40]} />}
-      <Rig />
-      <Lights />
-      <MaterialMode />
-      <Building />
-      <Piping />
-      {(Object.keys(POSITION) as EquipmentId[]).map((id) => <Selectable key={id} id={id} />)}
-      <Billets />
-      {selected && selected in POSITION && <SelectionFrame id={selected} />}
-      <EquipmentTags />
-      {overlay === 'energy' && <EnergyColumns />}
-      {overlay === 'sensors' && <SensorMarks />}
-      <Effects />
-    </Canvas>
+    <>
+      <Canvas
+        shadows="percentage" dpr={quality === 'high' ? [1, 2] : 1}
+        gl={{ antialias: false, powerPreference: 'high-performance' }}
+        onPointerMissed={(event) => { if (event.detail === 2) view.select(null); }}
+        role="group" aria-label="3D view of the forging cell"
+      >
+        <color attach="background" args={['#0e1012']} />
+        {camera !== 'isometric' && <fog attach="fog" args={['#0e1012', 17, 40]} />}
+        <Rig />
+        <Lights />
+        <MaterialMode />
+        <Building />
+        <Piping />
+        {(Object.keys(POSITION) as EquipmentId[]).map((id) => <Selectable key={id} id={id} />)}
+        <Billets />
+        {selected && selected in POSITION && <SelectionFrame id={selected} />}
+        {overlay === 'energy' && <EnergyColumns />}
+        <AnchorProjector />
+        <Effects />
+      </Canvas>
+      <div className="anchors">
+        {overlay === 'sensors' && <SensorMarks />}
+        <EquipmentTags />
+      </div>
+    </>
   );
 }
