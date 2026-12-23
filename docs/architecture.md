@@ -60,7 +60,7 @@ abstraction.
 1. Drives ramp, trips latch, the unloading valve switches.
 2. Inputs are frozen: ambient, billet load, press demand, robot power, fault effects.
 3. One RK4 step moves the 25 continuous states.
-4. The billet in the die loses the heat the die received.
+4. The billet in the die loses the heat the die received and keeps the forming work.
 5. Billets move, then the press sequence, then the robots.
 
 `Plant::derivative` is the only function that evaluates the physics. The same call
@@ -70,7 +70,7 @@ fills the values the sensors read, so a reading cannot disagree with the equatio
 
 Every 50 ms of wall time the live loop asks the engine for `speed x elapsed` seconds,
 keeps the readings that fall on whole simulated seconds, updates the alarms and
-publishes one frame of about 4 kB. Each client has a queue of four frames; when it is
+publishes one frame of about 2.5 kB. Each client has a queue of four frames; when it is
 full the oldest goes. Once per second pending readings and events are written in one
 transaction.
 
@@ -85,9 +85,8 @@ If the database refuses writes, the readings wait in memory and are retried. Aft
 ```mermaid
 erDiagram
     sessions ||--o{ readings : "1 per signal and second"
-    sessions ||--o{ rollups : "10 s and 60 s"
+    sessions ||--o{ rollups : "10 s, 60 s and 300 s"
     sessions ||--o{ events : "alarms and actions"
-    sessions ||--o{ snapshots : "every 300 s"
 ```
 
 A missing row means nothing was recorded. A row with an empty value means the sensor
@@ -95,7 +94,11 @@ was polled and did not answer. Queries pick the finest resolution that fits the
 requested number of points and return minimum, mean and maximum, so a spike stays
 visible at every zoom level.
 
-Raw readings are kept for the ten newest sessions, rollups and events for a hundred.
+The key of the readings is (session, signal, time), so one signal over a time range is
+one contiguous read, and a write names every signal so that it uses the whole key too.
+
+A session ends after 24 simulated hours, about 70 MB. Raw readings are kept for the
+five newest sessions, rollups and events for a hundred.
 
 ## Determinism
 

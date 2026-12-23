@@ -1,0 +1,116 @@
+# Validation
+
+These checks show that the equations are solved correctly and that the code does what
+[engineering-models.md](engineering-models.md) says. No measurement of a real machine
+was available, so nothing here shows that the plant behaves like a real one.
+
+All numbers are from 23 December 2026, on a cloud machine with two cores of a 2.3 GHz
+Xeon, Linux, GCC 13 and Python 3.13.
+
+## Suites
+
+| Suite | Command | Result |
+|---|---|---|
+| Engine, GCC 13 | `ctest --test-dir build/dev` | 73 of 73 |
+| Engine, Clang 18 | the same with `-DCMAKE_CXX_COMPILER=clang++` | 73 of 73 |
+| Engine under ASan and UBSan | `-DENABLE_SANITIZERS=ON` | 73 of 73, no reports |
+| Service | `pytest` | 97 of 97 |
+| Interface logic | `npm test` in `apps/web` | 12 of 12 |
+| Browser, with axe on four screens | `npm run e2e` in `apps/web` | 10 of 10 |
+
+Not run yet: macOS, a real GPU, and the CI workflow itself, which needs the repository
+on GitHub.
+
+## Reference cases
+
+| Model | Compared with | Agreement |
+|---|---|---|
+| Integrators | exact damped oscillator | orders 1.0, 2.0 and 4.0 within 0.05 |
+| RK4 stability | theoretical limit of 2.785 time constants | stable at 2.75, unstable at 2.82 |
+| Motor torque | rated and breakdown points | exact |
+| Copper resistance | handbook line between 75 and 155 °C | 1e-4 |
+| Motor temperatures, six hours | closed-form two-node steady state | 0.05 K |
+| Coolant flow | intersection of pump and system curve | 1e-6 |
+| Pump at other speeds | affinity laws | exact |
+| Vapour pressure | steam-table values at 20, 25, 60 and 100 °C | within 1 % |
+| Suction head | hand calculation | 0.01 m |
+| Heat exchangers | log-mean temperature method, worked example | 1e-9, 1 W in 39.5 kW |
+| Dry cooler inside the plant | log-mean temperature method | 1e-6 |
+| Accumulator energy | numerical integral of pressure | 1e-7 |
+| Bearing life | ISO 281 L10, integrated from new to worn | 1e-9 |
+| Outer-race frequency | published value for a 6205 bearing, 3.5848 | 5e-4 |
+| Unbalance response | time integration below, at and above resonance | 0.1 % |
+| Throughput | feeder rate, and 8.3 s cycle at the bottleneck | 0.03 s |
+| Spectrum | RMS of a sine, total power of noise | 1e-9, 2 % |
+
+## Balances
+
+- **Energy.** Over one hour the residual stays near 4e-9 of the energy that went in, and
+  below 1e-6 with four faults and two trips. With random parameters inside the allowed
+  ranges at the longest allowed step it stays below 1e-4.
+- **Billets.** Fed = finished + in the cell at every second for half an hour of
+  overload, and no two billets come closer than the set spacing.
+
+## Step size and method
+
+`python experiments/step_size.py`, 20 simulated minutes from cold, compared with RK4 at
+0.25 ms:
+
+| Method | Step, ms | Tank error, K | Die error, K | Oil error, K | Energy residual | Speed |
+|---|---|---|---|---|---|---|
+| Euler | 1 | 0.0002 | 0.0198 | 0.0013 | 2e-05 | 2164x |
+| Euler | 2 | 0.0004 | 0.0138 | 0.0011 | 4e-05 | 4179x |
+| Euler | 4 | 0.0002 | 0.0084 | 0.0001 | 9e-05 | 7837x |
+| Heun | 1 | 0.0002 | 0.0195 | 0.0016 | 8e-09 | 1398x |
+| Heun | 2 | 0.0005 | 0.0142 | 0.0016 | 7e-08 | 2734x |
+| Heun | 4 | 0.0003 | 0.0094 | 0.0012 | 9e-07 | 5193x |
+| RK4 | 1 | 0.0002 | 0.0195 | 0.0016 | 2e-10 | 798x |
+| **RK4** | **2** | 0.0005 | 0.0142 | 0.0016 | 4e-09 | 1602x |
+| RK4 | 5 | 0.0033 | 0.1741 | 0.0007 | 3e-07 | 3771x |
+
+The temperature errors do not depend on the method. They come from events such as a
+press stroke, which begin up to one step late. A higher order buys a tighter energy
+balance and a longer stable step, not better temperatures.
+
+## Do the tests notice a wrong model?
+
+Nineteen errors were put into the code on purpose, one at a time, and the suites were
+run against each.
+
+| Where | Errors | Found |
+|---|---|---|
+| Engine: pump torque, suction head, cooler heat, fan law, bearing load, forming work, copper coefficient, rotor loss, stored gas energy, shaft fan | 10 | 9, then 10 after a test for the shaft fan was added |
+| Service: idle pause, event counter, alarm stream, client check, content policy, experiment lock, spectrum unit, experiment curves, write buffer | 9 | 8 |
+
+The one that is not found, keeping rows that were already written, does no harm to the
+data because writing twice is allowed. It would show as growing memory.
+
+## Found by review
+
+Two independent reviews ran after the first version passed all its tests. What they
+found is worth more than the pass count:
+
+| Finding | Consequence | Now |
+|---|---|---|
+| Pump head could be raised without shaft power | efficiency of 135 %, energy balance still perfect | curves fixed, peak efficiency checked |
+| Forming work was booked while the ram moved through air | 782 W vanished from the oil, 3 K too cold | pressing phase only, tested |
+| Damage formula used up a bearing at 40 % of L10 | the rated life shown was wrong | scaled, tested by integration |
+| Copper coefficient for 20 °C used at 75 °C | resistance 4 % off at both ends | corrected |
+| Suction pressure could go below vacuum | impossible flow, hidden by the sensor's zero limit | flow chokes |
+| Step limit was derived for the healthy plant only | oscillation with extreme parameters | tighter limit, fuzzed |
+| Scenario time off the step grid never finished | server busy forever | tested |
+| Alarm delay restarted between warning and alarm | a value could stay high without an alarm | rewritten, tested |
+| Shutdown could store an action twice and lose seconds | wrong history | tested |
+| Every write scanned the whole session | 0.5 s per write after two days | uses the key, tested by query plan |
+
+## Performance
+
+| Measure | Result | Command |
+|---|---|---|
+| Engine | 1.25 microseconds per step, about 1600 times real time | `build/dev/engine/forge_bench` |
+| Experiment, two runs of two hours with warm-up | 15 s | `time forge run examples/scenarios/pump-motor-overheats.json` |
+| 3D overview | 206 draw calls, 192,000 triangles per frame with shadows | `node scripts/draws.mjs` |
+| JavaScript before the 3D view | 111 kB compressed, then 456 kB for three.js | `npm run build` |
+| Heap after 20 changes between screens | 23 MB, the same as at the start | browser check |
+
+Frame rate is not reported, because the only renderer available was a software one.

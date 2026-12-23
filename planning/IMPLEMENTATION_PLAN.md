@@ -24,7 +24,7 @@ for behaviour that could break, documents updated, limits recorded in
 | 11 | Sensors, snapshots, determinism | restored run is bitwise equal to the original |
 | 12 | Python bindings | engine results identical through Python |
 | 13 | Telemetry storage, rollups, retention, export | rollups equal a direct aggregate |
-| 14 | Live session, REST, WebSocket | reconnect loses no stored data, a stalled client is bounded |
+| 14 | Live session, REST, WebSocket | reconnect loses no stored data, a stalled client is bounded, shutdown stores everything once |
 | 15 | Twin runs and fault propagation | the healthy twin is identical until the fault starts |
 | 16 | Web shell and design system | contrast checked, keyboard usable |
 | 17 | 3D cell | every moving part reads engine state |
@@ -43,7 +43,7 @@ for behaviour that could break, documents updated, limits recorded in
 | 23 | Synthetic dataset and baseline detectors (z-score, EWMA) | split by run, leakage test |
 | 24 | Vibration spectrum and Isolation Forest comparison | defect frequency found where theory puts it |
 | 25 | Degradation, remaining life, maintenance screen | coverage of the uncertainty interval measured |
-| 26 | Replay | scrubbing matches stored telemetry |
+| 26 | Replay, with engine snapshots stored for it | scrubbing matches stored telemetry, a branch from a snapshot continues bit for bit |
 | 27 | Engineering reports | report reproduces from its own metadata |
 | 28 | Architecture and settings screens | diagram generated from live status |
 

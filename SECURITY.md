@@ -6,22 +6,22 @@ not be connected to real equipment or exposed to a network.
 ## What protects it
 
 - `forge serve` refuses to bind to anything but a loopback address.
-- Every API route and the WebSocket reject clients that are not loopback, `Host`
+- Every page, API route and the WebSocket reject clients that are not loopback, `Host`
   headers that are not local, and cross-origin requests. The last two stop a web page
   in your browser from driving the simulation.
 - All input passes through typed models with ranges, and the engine checks its
   parameters again.
 - Work is bounded: eight stream clients, four queued frames each, one experiment at a
-  time of at most four simulated hours, a limited number of faults, and an automatic
-  pause when nobody is watching.
+  time of at most four simulated hours, 24 simulated hours per session, a limited
+  number of faults, and an automatic pause when nobody is watching.
 - SQL is built by SQLAlchemy with bound values.
 - Pages are served with a content security policy that allows no external scripts.
 
 ## What does not
 
 - Anyone with an account on the same machine can use the API.
-- Snapshots are raw memory of the engine. They are only read from the local database,
-  never accepted through the API. Do not open a database file from someone else.
+- Engine snapshots are raw memory. They stay inside the process and are never read from
+  a file or accepted through the API.
 - Dependencies are not audited automatically yet. That is planned for M31, together
   with a full threat model.
 

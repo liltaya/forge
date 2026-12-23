@@ -148,7 +148,7 @@ export function Lab() {
           <h2>{busy ? 'Simulating' : 'No experiment yet'}</h2>
           <p>
             {busy
-              ? `Two runs of ${duration(form.minutes * 60)} each, about ten seconds.`
+              ? `Two runs of ${duration(form.minutes * 60)} each. The first takes about fifteen seconds.`
               : 'Pick an example or describe a fault, then run it. The result shows which readings left the healthy run, in what order, and what it cost.'}
           </p>
         </section>

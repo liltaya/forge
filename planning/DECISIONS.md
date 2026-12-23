@@ -16,7 +16,7 @@ Accepted, 23 Dec 2026.
   service down. The engine therefore throws on bad input and is run under ASan and
   UBSan.
 - **Revisit if:** a static demo for the portfolio site is wanted. The engine has no
-  dependencies, so an Emscripten build is realistic (see D10).
+  dependencies, so an Emscripten build is realistic (see D12).
 
 ## D02 One fixed-step RK4 for every continuous state
 
@@ -24,12 +24,15 @@ Accepted, 23 Dec 2026.
 
 - **Considered:** explicit Euler, Heun, RK4, adaptive RK45, implicit methods, a
   different step per subsystem.
-- **Why:** the fastest mode is the motor's slip response, about 7 ms at the default
-  parameters. Everything thermal is thousands of times slower, so the system is
-  stiff in principle, but a 1 ms step still runs far faster than real time, so
-  there is nothing to gain from an implicit solver. A fixed step keeps
-  runs reproducible and makes replay trivial, which adaptive stepping does not.
-- **Measured:** `docs/validation.md`, integrator section.
+- **Why:** the fastest mode is a motor settling to its slip, with a time constant of
+  4.8 ms. Everything thermal is thousands of times slower, so the system is stiff in
+  principle, but a 2 ms step still runs 1500 times faster than real time, so there is
+  nothing to gain from an implicit solver. A fixed step keeps runs reproducible,
+  which adaptive stepping does not.
+- **Measured:** the temperatures are the same with Euler, Heun and RK4. What is left
+  is the timing of events. RK4 is kept for its stability margin and because it keeps
+  the energy balance four orders of magnitude tighter than Euler, which makes the
+  audit sensitive to mistakes (`docs/validation.md`).
 
 ## D03 Discrete logic runs between integration steps
 
@@ -42,9 +45,9 @@ rejected as more code than the error justifies.
 
 Accepted, 23 Dec 2026.
 
-- **Volume:** 41 signals once per simulated second is about 150,000 rows per
+- **Volume:** 32 signals once per simulated second is about 115,000 rows per
   simulated hour. SQLite in WAL mode handles that and needs no setup.
-- **TimescaleDB** would provide rollups and retention. Two rollup tables and one
+- **TimescaleDB** would provide rollups and retention. One rollup table and one
   delete statement cover this scale.
 - **Redis** is for fan-out between processes. There is one process.
 - **MQTT** is for devices. There are none, and adding a broker would only move data
@@ -54,7 +57,7 @@ Accepted, 23 Dec 2026.
 
 ## D05 Telemetry frames are JSON, newest wins
 
-Accepted, 23 Dec 2026. A frame is about 3 kB at up to 20 per second, which does not
+Accepted, 23 Dec 2026. A frame is about 2.5 kB at up to 20 per second, which does not
 justify a binary format I would then have to debug. Each client has a queue of
 four frames. When it is full the oldest is dropped and counted. History is never
 taken from the stream; it is read from the database, so drops cost smoothness and
@@ -63,8 +66,9 @@ not data.
 ## D06 Own random generator and normal distribution
 
 Accepted, 23 Dec 2026. `std::normal_distribution` is allowed to differ between
-standard libraries, which would break R2 between macOS and Linux. PCG32 with a
-Box-Muller transform is thirty lines. Bitwise equality is only claimed for the
+standard libraries, which would break R2 between macOS and Linux. A hash of seed,
+stream and index with a Box-Muller transform is thirty lines. It also has no state, so
+a fault cannot shift the noise of other signals, which D07 depends on. Bitwise equality is only claimed for the
 same binary: `std::sin` and `std::pow` also differ between platforms.
 
 ## D07 Fault propagation is measured, not drawn
@@ -88,6 +92,20 @@ chart libraries redraw slowly with tens of thousands of points. uPlot is small,
 draws to canvas and has cursor sync built in. Small multiples and bars are plain
 SVG, as in BuildScope.
 
-## D10 Open: decisions for checkpoint A
+## D10 Labels over the 3D view are ordinary HTML
+
+Accepted, 23 Dec 2026. The first version used the `Html` helper of drei, which starts
+one React tree per label. Leaving the screen raised a DOM error in one of them. Now one
+tree draws all labels and the render loop moves them with a projection
+(`scene/Anchors.tsx`, 50 lines).
+
+## D11 Only parameters that stand alone can be changed
+
+Accepted, 23 Dec 2026. The pump's shut-off head could be raised without its shaft
+power, which gave an efficiency of 135 %, and the energy audit did not notice, because
+it only checks that nothing is counted twice. Pump curves and motor data sheets are now
+fixed sets. The remaining parameters are fuzzed for stability.
+
+## D12 Open: decisions for checkpoint A
 
 Proposed. Listed with options in `PROGRESS.md`.

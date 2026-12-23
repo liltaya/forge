@@ -57,7 +57,7 @@ forge run examples/scenarios/pump-motor-overheats.json
   the line. 25 continuous states, fixed-step RK4 at 2 ms.
 - **Nine faults.** Each changes a physical parameter, never an output.
 - **Service, Python.** FastAPI streams the newest state over a WebSocket and stores
-  one reading per signal and simulated second in SQLite, with 10 s and 60 s rollups.
+  one reading per signal and simulated second in SQLite, with rollups.
 - **Interface, TypeScript.** React and three.js. All machines are built in code; there
   are no model files.
 
@@ -68,9 +68,19 @@ The equations, parameters and limits of every model are in
 
 ## Verified results
 
-RESULTS_TABLE
+| Check | Result |
+|---|---|
+| Energy balance over one simulated hour | error of 4e-9 of the energy that went in |
+| Models against closed-form solutions, hand calculations and standards | 14 reference cases, all within their tolerance |
+| Engine tests with GCC and Clang, and under ASan and UBSan | 73 of 73 |
+| Service tests, browser tests including axe on every screen | 97 of 97, 10 of 10 |
+| Engine speed | about 1600 times real time on one 2.3 GHz core |
+| Deliberate errors put into the code to test the tests | 18 of 19 found |
 
-Details, commands and the failures found on the way are in
+Two independent reviews of the first version found ten real defects that all tests had
+missed, among them a pump with an efficiency of 135 %. They are fixed and listed.
+
+Details, commands and the defects are in
 [docs/validation.md](docs/validation.md).
 
 ## Limitations
@@ -78,6 +88,7 @@ Details, commands and the failures found on the way are in
 - Nothing is validated against a real machine. The checks show that the equations are
   solved correctly, not that they describe your pump.
 - Bearing and cavitation vibration levels are signal models, not predictions.
+- The die runs colder than real aluminium forging dies, which are heated.
 - Heat exchangers react instantly, branch flows are fixed shares, the die is one
   temperature.
 - One user on one machine. There is no authentication, so the server only listens on

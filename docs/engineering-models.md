@@ -38,7 +38,8 @@ magnetising current $i_0$ it gives the stator current:
 
 $$i^2 = i_0^2 + (1 - i_0^2)\, \frac{s^2}{s_r^2}\, \frac{1 + s_r^2/s_b^2}{1 + s^2/s_b^2}$$
 
-Losses are stator copper $P_s i^2 [1 + \alpha(\theta_w - 75)]$, rotor copper $T s$,
+Losses are stator copper $P_s i^2 [1 + 0.00323(\theta_w - 75)]$ (the handbook
+coefficient 0.00393 belongs to 20 °C and becomes 0.00323 at 75 °C), rotor copper $T s$,
 iron loss proportional to $f^{1.5}$, and friction. Electrical power is
 $T\omega_s + P_{stator} + P_{iron}$, so power in equals shaft power plus losses by
 construction.
@@ -53,8 +54,11 @@ $G_{fa}$ falls to 35 % when the shaft-mounted fan stops. A motor trips at 155 °
 
 **Assumptions and limits.** Electrical transients are ignored, so there is no
 inrush peak shorter than a few milliseconds. Kloss neglects stator resistance, which
-is optimistic below about 20 % speed. Drive losses are not modelled. Real windings
-have hot spots 5 to 10 K above the average that this model reports.
+is optimistic below about 20 % speed. Speed is limited to rated frequency, because
+above it a real drive runs out of voltage. Drive losses are not modelled, and neither
+is an electronic overload trip: a jammed belt motor runs at 1.7 times rated current
+for over ten minutes here, where a real drive would stop it much sooner. Real
+windings have hot spots above the average that this model reports.
 
 ## Coolant pump and loop
 
@@ -76,7 +80,8 @@ NPSH_r = c_0 n^2 + c_1 Q^2$$
 
 $p_v$ is the Antoine equation for water. A smooth intensity runs from 0 at a margin
 of 0.5 m to 1 at -1.5 m. It removes up to 35 % of the head and adds broadband
-vibration.
+vibration. Below one metre of available suction head the flow chokes, since the
+suction pressure cannot fall under the vapour pressure.
 
 **Assumptions and limits.** The intensity curve and the 35 % are engineering
 judgement, not a correlation. The coolant is treated as water with constant
@@ -119,7 +124,10 @@ with temperature: $Q_{leak} = k_l\, p\, e^{0.02(\theta - 45)}$. This closes a lo
 that matters: hot oil leaks more, leaking makes heat, and heat makes the oil hotter.
 
 Everything the pump shaft delivers that is not stored in the gas or used for forming
-heats the oil. 55 % of the hydraulic work of a stroke counts as forming work.
+heats the oil. Of the hydraulic work in the pressing phase 55 % counts as forming work
+and stays in the billet as heat, about 10 K. Closing and opening move the ram through
+air. The return flow of the pump carries the oil through its cooler, so the cooler
+stops working when the motor stops.
 
 **Assumptions and limits.** Pressures are absolute and used as pressure differences,
 an error of 1 bar in 180. The gas is polytropic with a fixed exponent of 1.2 and
@@ -151,7 +159,11 @@ standing power; braking returns nothing.
 The bottleneck at high demand is the die area: release 0.4 s, clear 0.8 s, press
 4.2 s, unload 2.0 s and insert 0.9 s, together 8.3 s or 434 parts per hour.
 
-**Assumptions and limits.** Metal flow, tonnage and die wear are not modelled. Joint
+**Assumptions and limits.** The die is colder than in practice. Aluminium is normally
+forged in heated dies of [250 to 300 °C](https://newequipment.com/home/article/21922184/optimized-concept-for-forging-aluminum),
+while this die is water-cooled and settles near 160 °C with an interlock at 230 °C. It
+was chosen so that the die depends on the coolant loop. Metal flow, tonnage and die
+wear are not modelled. Joint
 angles are computed in the browser for the picture and have no effect on power.
 
 ## Bearings and vibration
@@ -159,10 +171,11 @@ angles are computed in the browser for the picture and have no effect on power.
 Damage follows the basic rating life of ISO 281 with linear accumulation:
 
 $$L_{10} = 10^6 \left(\frac{C}{P}\right)^3 \text{revolutions}, \qquad
-\dot D = \frac{\omega}{2\pi L_{10}}\, 2^{\max(0,\,(\theta_f - 70)/15)}\,(1 + 4D)$$
+\dot D = \frac{\ln 5}{4}\,\frac{\omega}{2\pi L_{10}}\, 2^{\max(0,\,(\theta_f - 70)/15)}\,(1 + 4D)$$
 
 The temperature factor is the usual rule for grease life. The last factor makes
-damage accelerate, and its value 4 is a guess. `ageing` multiplies this rate, because
+damage accelerate; its value 4 is a guess, and $\ln 5 / 4$ in front makes a cool
+bearing reach $D = 1$ exactly at $L_{10}$. `ageing` multiplies this rate, because
 the lives are 25,000 to 30,000 hours and nobody will watch that long.
 
 Vibration velocity is the root of the sum of squares of four sources:

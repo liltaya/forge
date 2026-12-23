@@ -37,7 +37,7 @@ def main() -> None:
     for method, steps in (
         ("euler", (0.001, 0.002, 0.004)),
         ("heun", (0.001, 0.002, 0.004)),
-        ("rk4", (0.001, 0.002, 0.005, 0.01)),
+        ("rk4", (0.001, 0.002, 0.005)),
     ):
         for step in steps:
             values, residual, speed = run(method, step)
