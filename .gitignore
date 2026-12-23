@@ -1,0 +1,42 @@
+# macOS
+.DS_Store
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Build output
+dist/
+build/
+build-*/
+compile_commands.json
+_engine*.so
+
+# Node
+node_modules/
+apps/web/test-results/
+apps/web/playwright-report/
+
+# Editors
+.vscode/
+.idea/
+
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+
+# Runtime state
+data/
+*.db
+*.db-wal
+*.db-shm
+*.log
+
+# Private study notes, kept out of the public repository
+learning/
