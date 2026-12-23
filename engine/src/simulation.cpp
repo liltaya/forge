@@ -63,7 +63,7 @@ void Simulation::take_sample() {
     );
     run_.average_power += (now.total_power - run_.average_power) * std::min(weight, 1.0);
     const double rate = throughput_per_hour(run_.state, sample.time);
-    sample.actual.back() = rate > 0.0 ? 1e-3 * run_.average_power / rate : 0.0;
+    sample.actual.back() = rate > 0.0 ? run_.average_power / rate : 0.0;
 
     sample.measured = read_sensors(
         sample.actual, run_.state, sample.time, options_.seed,

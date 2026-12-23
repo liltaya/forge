@@ -136,6 +136,16 @@ TEST(SensorFaultTest, LostCommunicationIsMissingNotZero) {
     EXPECT_FALSE(std::isnan(simulation.take_samples().back().measured[signal_index("P-401.flow")]));
 }
 
+TEST(SensorFaultTest, ReadingsOfAStoppedMachineAreNotNegative) {
+    Simulation simulation(default_parameters(), {});
+    Controls controls;
+    controls.pump_speed = 0.0;
+    simulation.set_controls(controls);
+    simulation.run(60.0);
+    const std::size_t vibration = signal_index("P-401.vibration");
+    for (const Sample& s : simulation.take_samples()) ASSERT_GE(s.measured[vibration], 0.0);
+}
+
 TEST(FaultRecoveryTest, TrippedMotorStaysOffUntilReset) {
     Simulation simulation(default_parameters(), {});
     simulation.run(60.0);

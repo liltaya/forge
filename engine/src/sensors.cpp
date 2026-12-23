@@ -60,7 +60,7 @@ constexpr std::array<SignalInfo, 32> signals{{
     {"CELL.belt_queue", cell, "Billets waiting", "parts", 0.0, 1.0, none, none, 5.0, 7.0, 0.0, false},
     {"CELL.ambient_temp", cell, "Ambient temperature", "\u00b0C", 0.1, 0.1, none, none, none, none, 8.0, true},
     {"CELL.power", cell, "Cell power", "kW", 0.05, 0.01, none, none, none, none, 4.0, true},
-    {"CELL.efficiency", cell, "Energy per part", "kWh/part", 0.0, 0.0001, none, none, none, none, 0.0, false},
+    {"CELL.efficiency", cell, "Energy per part", "Wh/part", 0.0, 0.1, none, none, none, none, 0.0, false},
 }};
 
 double ram_travel(const PlantParameters& p, const PlantState& state) {
@@ -154,6 +154,8 @@ std::vector<double> read_sensors(
     }
     for (std::size_t i = 0; i < signals.size(); ++i) {
         out[i] = std::round(out[i] / signals[i].resolution) * signals[i].resolution;
+        // Only temperatures can be negative; an RMS or a speed reading stops at zero.
+        if (signals[i].unit != "\u00b0C") out[i] = std::max(out[i], 0.0);
     }
     for (std::uint32_t k = 0; k < state.fault_count; ++k) {
         const Fault& fault = state.faults[k];

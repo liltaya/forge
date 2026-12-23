@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <numbers>
 #include <stdexcept>
 #include <string>
 
@@ -258,12 +259,30 @@ PYBIND11_MODULE(_engine, m) {
         return out;
     });
     m.def("machines", [] {
+        const PlantParameters p = default_parameters();
         py::list out;
-        for (const MachineInfo& e : machine_table()) {
+        for (std::size_t m = 0; m < machine_count; ++m) {
+            const MachineInfo& e = machine_table()[m];
+            const MotorParameters& motor = p.machine[m].motor;
+            const BearingParameters& bearing = p.machine[m].bearing;
+            const MotorElectrical rated = motor_electrical(
+                motor, motor.synchronous_speed, motor.rated_speed, copper_reference_temperature, true
+            );
             py::dict d;
             d["id"] = std::string(e.id);
             d["equipment"] = std::string(e.equipment);
             d["name"] = std::string(e.name);
+            d["rated_power"] = motor.rated_power;
+            d["rated_speed"] = motor.rated_speed;
+            d["rated_current"] = motor.rated_current;
+            d["rated_loss"] = rated.winding_loss + rated.iron_loss
+                + friction_torque(motor, motor.rated_speed, 1.0) * motor.rated_speed;
+            d["trip_temperature"] = motor.trip_temperature;
+            d["rating_life_hours"] = rating_life(bearing.dynamic_capacity, bearing.load)
+                * 2.0 * std::numbers::pi / motor.rated_speed / 3600.0;
+            d["outer_race_ratio"] =
+                outer_race_frequency(bearing, motor.rated_speed) * 2.0 * std::numbers::pi
+                / motor.rated_speed;
             out.append(d);
         }
         return out;

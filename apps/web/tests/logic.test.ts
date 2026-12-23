@@ -1,0 +1,131 @@
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { clock, reading } from '../src/format';
+import { receive, useLive } from '../src/live';
+import { parse } from '../src/route';
+import { ARM, forward, solve } from '../src/scene/ik';
+import { POSITION } from '../src/scene/layout';
+import { equipmentLevel, worst } from '../src/status';
+import type { Frame } from '../src/types';
+
+function frame(change: Partial<Frame> = {}): Frame {
+  return {
+    type: 'frame', seq: 1, session: 1, t: 0, running: true, speed: 1, lag: 0, values: [1, null],
+    alarms: {}, events: [], event_count: 0, cell: {} as Frame['cell'], ...change,
+  };
+}
+
+describe('robot arm', () => {
+  // The points both robots visit, from engine/src/plant.cpp.
+  const visits: Record<'R-201' | 'R-202', number[][]> = {
+    'R-201': [[4.2, 1.5, 0], [4.2, 0.98, 0], [5.2, 1.6, -1.3], [5.8, 1.12, -2.6]],
+    'R-202': [[6.4, 1.6, -1.3], [5.8, 1.12, -2.6], [7.4, 1.5, 0], [7.4, 0.98, 0]],
+  };
+
+  it.each(Object.entries(visits))('%s reaches every tool point along its route', (id, points) => {
+    const base = POSITION[id as 'R-201'];
+    for (let i = 1; i < points.length; i++) {
+      for (let k = 0; k <= 1; k += 0.05) {
+        const tool = points[i]!.map((v, axis) => points[i - 1]![axis]! + (v - points[i - 1]![axis]!) * k);
+        const pose = solve(base, tool);
+        expect(pose.reachable, `${id} ${tool}`).toBe(true);
+        forward(base, pose).forEach((v, axis) => expect(v).toBeCloseTo(tool[axis]!, 6));
+      }
+    }
+  });
+
+  it('reports a point outside the workspace', () => {
+    const far = ARM.reach0 + ARM.upper + ARM.fore + ARM.tool + 0.1;
+    expect(solve([0, 0, 0], [far, ARM.shoulder, 0]).reachable).toBe(false);
+  });
+});
+
+describe('live frames', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    useLive.setState({
+      frame: null, previous: null, readings: null, events: [], history: { t: [], values: [] }, registry: null,
+    });
+  });
+
+  it('keeps events and notices when some were dropped', () => {
+    const fetched = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify([
+        { id: 1, t: 1, kind: 'action', data: {} }, { id: 2, t: 2, kind: 'alarm', data: {} },
+        { id: 3, t: 3, kind: 'alarm', data: {} },
+      ])),
+    );
+    receive(frame(), 0);
+    receive(frame({ seq: 2, t: 1, event_count: 1, events: [{ t: 1, kind: 'action', data: {} }] }), 50);
+    expect(useLive.getState().events).toHaveLength(1);
+    expect(fetched).not.toHaveBeenCalled();
+
+    // Two events happened but this frame carries only one.
+    receive(frame({ seq: 9, t: 3, event_count: 3, events: [{ t: 3, kind: 'alarm', data: {} }] }), 100);
+    return vi.advanceTimersByTimeAsync(1400).then(() => {
+      expect(fetched).toHaveBeenCalledOnce();
+      expect(useLive.getState().events).toHaveLength(3);
+    });
+  });
+
+  it('starts over when the session changes', () => {
+    receive(frame({ t: 100 }), 0);
+    receive(frame({ session: 2, t: 0 }), 50);
+    const { previous, history } = useLive.getState();
+    expect(previous).toBeNull();
+    expect(history.t).toEqual([0]);
+  });
+
+  it('records history once per simulated second, whatever the frame rate', () => {
+    for (let i = 0; i <= 100; i++) receive(frame({ seq: i, t: i / 20 }), i * 50);
+    expect(useLive.getState().history.t).toEqual([0, 1, 2, 3, 4, 5]);
+  });
+
+  it('updates the numbers less often than the scene', () => {
+    receive(frame({ seq: 1 }), 1000);
+    receive(frame({ seq: 2 }), 1050);
+    expect(useLive.getState().frame?.seq).toBe(2);
+    expect(useLive.getState().readings?.seq).toBe(1);
+    receive(frame({ seq: 3 }), 1250);
+    expect(useLive.getState().readings?.seq).toBe(3);
+  });
+});
+
+describe('text', () => {
+  it('shows a missing reading as missing, not as zero', () => {
+    expect(reading(null, { resolution: 0.1 })).toBe('no data');
+    expect(reading(-0.04, { resolution: 0.1 })).toBe('0.0');
+    expect(reading(121.04, { resolution: 0.1 })).toBe('121.0');
+    expect(reading(360, { resolution: 1 })).toBe('360');
+  });
+
+  it('formats simulated time', () => {
+    expect(clock(59.9)).toBe('0:59');
+    expect(clock(3725)).toBe('1:02:05');
+  });
+
+  it('falls back to the overview for unknown addresses', () => {
+    expect(parse('#/inspect/PR-301')).toEqual({ screen: 'inspect', equipment: 'PR-301' });
+    expect(parse('#/nonsense').screen).toBe('overview');
+  });
+});
+
+describe('state of a machine', () => {
+  it('is its worst signal and ignores other machines', () => {
+    const f = frame({ alarms: { 'P-401.flow': 'warning', 'P-401.vibration': 'alarm', 'T-401.temp': 'warning' } });
+    expect(equipmentLevel(f, 'P-401')).toBe('alarm');
+    expect(equipmentLevel(f, 'CV-101')).toBe('normal');
+    expect(worst(['missing', 'warning'])).toBe('warning');
+  });
+});
+
+describe('requirement R1', () => {
+  it('has no random numbers in the interface', () => {
+    const files = (directory: string): string[] =>
+      readdirSync(directory, { withFileTypes: true }).flatMap((entry) =>
+        entry.isDirectory() ? files(join(directory, entry.name)) : [join(directory, entry.name)]);
+    const offenders = files('src').filter((file) => /Math\.random|crypto\.getRandom/.test(readFileSync(file, 'utf8')));
+    expect(offenders).toEqual([]);
+  });
+});
