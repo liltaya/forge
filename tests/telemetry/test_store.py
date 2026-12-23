@@ -1,0 +1,156 @@
+"""Storage: what goes in must come out, at every resolution"""
+
+from __future__ import annotations
+
+import csv
+import io
+import json
+from pathlib import Path
+
+import numpy as np
+import pytest
+import sqlalchemy as sa
+
+from forge.actions import InjectFault
+from forge.registry import SIGNAL_INDEX, SIGNALS
+from forge.run import Run, Samples
+from forge.store import SessionNotFoundError, TelemetryStore
+
+
+def new_session(store: TelemetryStore, name: str = "test") -> int:
+    return store.create_session(name, seed=1, warm=True, parameters={"ageing": 2.0})
+
+
+def recorded(seconds: float, *, lose_pump: bool = False) -> Samples:
+    run = Run()
+    if lose_pump:
+        run.advance(30)
+        run.apply(InjectFault(kind="communication_loss", target="P-401", ramp=0))
+    return run.advance(seconds).every(1.0)
+
+
+def test_raw_readings_round_trip(store: TelemetryStore) -> None:
+    session, samples = new_session(store), recorded(120)
+    store.append(session, samples)
+    [flow, power] = store.query(session, ["P-401.flow", "CELL.power"], 0, 120)
+    assert flow.width == 1 and flow.unit == "L/min"
+    assert flow.t == [int(t) for t in samples.time]
+    assert flow.mean == samples.measured[:, SIGNAL_INDEX["P-401.flow"]].tolist()
+    assert power.mean == samples.measured[:, SIGNAL_INDEX["CELL.power"]].tolist()
+
+
+@pytest.mark.parametrize("pieces", [1, 7, 200])
+def test_rollups_equal_a_direct_aggregate(store: TelemetryStore, pieces: int) -> None:
+    session, samples = new_session(store), recorded(200)
+    for part in np.array_split(np.arange(len(samples.time)), pieces):
+        store.append(
+            session,
+            Samples(samples.time[part], samples.measured[part], samples.actual[part]),
+        )
+    column = SIGNAL_INDEX["HPU-301.pressure"]
+    [series] = store.query(session, ["HPU-301.pressure"], 0, 200, max_points=30)
+    assert series.width == 10
+    for t, low, mean, high in zip(
+        series.t, series.minimum, series.mean, series.maximum, strict=True
+    ):
+        inside = (samples.time >= t) & (samples.time < t + 10)
+        values = samples.measured[inside, column]
+        assert low == values.min() and high == values.max()
+        assert mean == pytest.approx(values.mean(), rel=1e-12)
+
+
+def test_writing_twice_changes_nothing(store: TelemetryStore) -> None:
+    session, samples = new_session(store), recorded(60)
+    store.append(session, samples)
+    once = store.query(session, ["CELL.power"], 0, 60, max_points=10)
+    store.append(session, samples)
+    assert store.query(session, ["CELL.power"], 0, 60, max_points=10) == once
+    [raw] = store.query(session, ["CELL.power"], 0, 60)
+    assert len(raw.t) == 60
+
+
+def test_missing_readings_stay_missing(store: TelemetryStore) -> None:
+    session, samples = new_session(store), recorded(60, lose_pump=True)
+    store.append(session, samples)
+    [flow, tank] = store.query(session, ["P-401.flow", "T-401.temp"], 0, 200)
+    assert flow.mean == [None] * 60
+    assert None not in tank.mean
+    [rolled] = store.query(session, ["P-401.flow"], 0, 90, max_points=10)
+    assert rolled.width == 10 and set(rolled.mean) == {None}
+
+
+def test_resolution_follows_the_span(store: TelemetryStore) -> None:
+    session = new_session(store)
+    assert store.query(session, ["CELL.power"], 0, 1000)[0].width == 1
+    assert store.query(session, ["CELL.power"], 0, 10000)[0].width == 10
+    assert store.query(session, ["CELL.power"], 0, 80000)[0].width == 60
+
+
+def test_unknown_names_are_rejected(store: TelemetryStore) -> None:
+    session = new_session(store)
+    with pytest.raises(ValueError, match="P-999"):
+        store.query(session, ["P-999.flow"], 0, 10)
+    with pytest.raises(SessionNotFoundError):
+        store.query(session + 1, ["CELL.power"], 0, 10)
+
+
+def test_retention_thins_then_deletes(store: TelemetryStore) -> None:
+    ids = [new_session(store, f"run {i}") for i in range(5)]
+    samples = recorded(60)
+    for session in ids:
+        store.append(session, samples)
+
+    assert store.apply_retention(keep_raw=2, keep_sessions=4) == (2, 1)
+    assert [row["id"] for row in store.list_sessions()] == ids[:0:-1]
+    # Thinned sessions still answer, from rollups.
+    [series] = store.query(ids[1], ["CELL.power"], 0, 60)
+    assert series.width == 10 and len(series.t) == 7
+    with pytest.raises(ValueError, match="expired"):
+        store.check_export(ids[1], [])
+    # Nothing is left of the deleted one.
+    with store._engine.connect() as connection:
+        orphans = connection.execute(
+            sa.text("SELECT count(*) FROM rollups WHERE session_id = :id"),
+            {"id": ids[0]},
+        ).scalar_one()
+    assert orphans == 0
+    assert store.apply_retention(keep_raw=2, keep_sessions=4) == (0, 0)
+
+
+def test_csv_and_json_exports_agree(store: TelemetryStore) -> None:
+    session, samples = new_session(store), recorded(30, lose_pump=True)
+    store.append(session, samples)
+
+    rows = list(csv.reader(io.StringIO("".join(store.export_csv(session)))))
+    assert rows[0][0] == "t_s" and rows[0][1] == "CV-101.belt_speed [m/s]"
+    assert len(rows) == 31 and len(rows[0]) == len(SIGNALS) + 1
+
+    data = json.loads("".join(store.export_json(session)))
+    assert data["session"]["parameters"] == {"ageing": 2.0}
+    for text, values in zip(rows[1:], data["rows"], strict=True):
+        assert [None if cell == "" else float(cell) for cell in text] == values
+    flow = 1 + SIGNAL_INDEX["P-401.flow"]
+    assert rows[1][flow] == "" and data["rows"][0][flow] is None
+
+
+def test_snapshots_restore_the_same_run(store: TelemetryStore) -> None:
+    session, run = new_session(store), Run()
+    run.advance(50)
+    store.save_snapshot(session, run.time, run.snapshot())
+    run.advance(50)
+    store.save_snapshot(session, run.time, run.snapshot())
+
+    assert store.snapshot_before(session, 10) is None
+    found = store.snapshot_before(session, 99)
+    assert found is not None and found[0] == 50
+
+
+def test_newer_schema_is_refused(tmp_path: Path) -> None:
+    path = tmp_path / "future.db"
+    TelemetryStore(path).close()
+    engine = sa.create_engine(f"sqlite:///{path}")
+    with engine.begin() as connection:
+        connection.exec_driver_sql("PRAGMA user_version = 99")
+    engine.dispose()
+    with pytest.raises(RuntimeError, match="schema 99"):
+        TelemetryStore(path)

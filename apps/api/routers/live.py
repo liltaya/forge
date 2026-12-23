@@ -1,0 +1,115 @@
+"""Control and streaming of the live run"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+from typing import Annotated, Any
+
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, WebSocket
+from starlette.websockets import WebSocketDisconnect
+
+from apps.api.dependencies import Live
+from apps.api.schemas.live import ResetRequest, RunRequest, SpeedRequest, StepRequest
+from apps.api.security import require_local_request
+from forge.actions import Action
+from forge.live import LiveSession, Subscriber
+from forge.registry import MACHINES
+from forge.spectrum import amplitude_spectrum
+
+MAX_CLIENTS = 8
+
+router = APIRouter(
+    prefix="/api/live",
+    tags=["live"],
+    dependencies=[Depends(require_local_request)],
+)
+
+
+@router.get("")
+async def state(live: Live) -> dict[str, Any]:
+    return live.frame([])
+
+
+@router.post("/run", status_code=204)
+async def run(body: RunRequest, live: Live) -> None:
+    await live.set_running(body.running)
+
+
+@router.post("/speed", status_code=204)
+async def speed(body: SpeedRequest, live: Live) -> None:
+    await live.set_speed(body.speed)
+
+
+@router.post("/step", status_code=204)
+async def step(body: StepRequest, live: Live) -> None:
+    await live.step(body.seconds)
+
+
+@router.post("/reset")
+async def reset(body: ResetRequest, live: Live) -> dict[str, int]:
+    try:
+        await live.reset(
+            name=body.name, seed=body.seed, warm=body.warm, parameters=body.parameters
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {"session": live.session_id}
+
+
+@router.post("/actions", status_code=204)
+async def act(action: Annotated[Action, Body()], live: Live) -> None:
+    try:
+        await live.apply(action)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.get("/spectrum")
+async def spectrum(
+    live: Live,
+    machine: str,
+    sample_rate: Annotated[float, Query(ge=2000, le=51200)] = 12800,
+    count: Annotated[int, Query(ge=1024, le=65536)] = 8192,
+) -> dict[str, Any]:
+    """Velocity waveform and spectrum of one motor, in mm/s."""
+    if machine not in MACHINES:
+        raise HTTPException(status_code=404, detail=f"unknown motor: {machine}")
+    wave = 1000 * await live.waveform(machine, sample_rate=sample_rate, count=count)
+    result = amplitude_spectrum(wave, sample_rate)
+    return {
+        "machine": machine,
+        "sample_rate": sample_rate,
+        "waveform": wave[:1024].round(4).tolist(),
+        "frequency": result.frequency.round(3).tolist(),
+        "amplitude": result.amplitude.round(5).tolist(),
+    }
+
+
+@router.websocket("/stream")
+async def stream(websocket: WebSocket, live: Live) -> None:
+    """Push frames until the client leaves. Anything the client sends is refused."""
+    if live.clients >= MAX_CLIENTS:
+        await websocket.close(code=1013, reason="Too many clients")
+        return
+    await websocket.accept()
+    async with live.subscribe() as subscriber:
+        sender = asyncio.create_task(_send(websocket, subscriber, live))
+        receiver = asyncio.create_task(websocket.receive())
+        _, unfinished = await asyncio.wait(
+            {sender, receiver}, return_when=asyncio.FIRST_COMPLETED
+        )
+        for task in unfinished:
+            task.cancel()
+        await asyncio.gather(sender, receiver, return_exceptions=True)
+    with contextlib.suppress(RuntimeError, WebSocketDisconnect):
+        await websocket.close(code=1008, reason="This socket only sends")
+
+
+async def _send(
+    websocket: WebSocket, subscriber: Subscriber, live: LiveSession
+) -> None:
+    while True:
+        frame = await subscriber.get()
+        frame["dropped"] = subscriber.dropped
+        await websocket.send_json(frame)

@@ -1,0 +1,11 @@
+{
+  "name": "Internal leak in the hydraulic unit",
+  "seed": 1,
+  "duration": 5400,
+  "actions": [
+    {
+      "at": 600,
+      "action": { "type": "fault", "kind": "hydraulic_leak", "severity": 0.8, "ramp": 300 }
+    }
+  ]
+}
