@@ -1,4 +1,4 @@
-"""Links in the documents must lead somewhere"""
+"""Links between the documents lead somewhere"""
 
 from __future__ import annotations
 
@@ -8,25 +8,27 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).parents[1]
-DOCUMENTS = [
-    *ROOT.glob("*.md"),
-    *(ROOT / "docs").rglob("*.md"),
-    *(ROOT / "planning").glob("*.md"),
-]
+DOCUMENTS = [*ROOT.glob("*.md"), *(ROOT / "docs").rglob("*.md")]
+
+
+def anchors(path: Path) -> set[str]:
+    """Heading anchors as GitHub derives them."""
+    headings = re.findall(r"^#+ (.+)$", path.read_text(encoding="utf-8"), re.MULTILINE)
+    return {
+        re.sub(r"[^\w\- ]", "", heading.lower()).replace(" ", "-")
+        for heading in headings
+    }
 
 
 @pytest.mark.parametrize(
     "path", DOCUMENTS, ids=lambda path: str(path.relative_to(ROOT))
 )
 def test_relative_links_resolve(path: Path) -> None:
-    for target in re.findall(r"\]\(([^)#\s]+)", path.read_text(encoding="utf-8")):
-        if not target.startswith("http"):
-            assert (path.parent / target).exists(), target
-
-
-def test_every_decision_has_a_status() -> None:
-    text = (ROOT / "planning" / "DECISIONS.md").read_text(encoding="utf-8")
-    for section in re.split(r"^## ", text, flags=re.MULTILINE)[1:]:
-        assert re.search(r"^(Accepted|Proposed)", section, flags=re.MULTILINE), section[
-            :40
-        ]
+    for link in re.findall(r"\]\(([^)\s]+)", path.read_text(encoding="utf-8")):
+        if link.startswith("http"):
+            continue
+        target, _, fragment = link.partition("#")
+        file = path.parent / target if target else path
+        assert file.exists(), link
+        if fragment:
+            assert fragment in anchors(file), link

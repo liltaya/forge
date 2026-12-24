@@ -6,8 +6,8 @@ from typing import Any
 
 from fastapi import APIRouter
 
-from apps.api.dependencies import Live
 from forge import __version__, _engine
+from forge.api.dependencies import Live
 
 router = APIRouter(tags=["health"])
 

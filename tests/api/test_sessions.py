@@ -129,7 +129,7 @@ def test_one_experiment_at_a_time(client: TestClient) -> None:
 
 def test_numbers_beyond_the_database_are_rejected(client: TestClient) -> None:
     assert client.get(f"/api/sessions/{2**70}").status_code == 422
-    query = {"signals": "CELL.power", "end": 2**70}
+    query: dict[str, str | int] = {"signals": "CELL.power", "end": 2**70}
     assert client.get("/api/sessions/1/series", params=query).status_code == 422
 
 

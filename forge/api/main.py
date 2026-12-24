@@ -11,13 +11,13 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from apps.api.routers.experiments import router as experiment_router
-from apps.api.routers.health import router as health_router
-from apps.api.routers.live import router as live_router
-from apps.api.routers.registry import router as registry_router
-from apps.api.routers.sessions import router as session_router
-from apps.api.security import refusal
 from forge import __version__
+from forge.api.routers.experiments import router as experiment_router
+from forge.api.routers.health import router as health_router
+from forge.api.routers.live import router as live_router
+from forge.api.routers.registry import router as registry_router
+from forge.api.routers.sessions import router as session_router
+from forge.api.security import refusal
 from forge.live import LiveSession
 from forge.settings import database_path, web_directory
 from forge.store import SessionNotFoundError, TelemetryStore

@@ -84,8 +84,8 @@ class LiveSession:
         self._task = asyncio.create_task(self._loop(), name="forge-live")
 
     async def stop(self) -> None:
-        # Holding the lock means the loop is between ticks, so cancelling it cannot
-        # abandon an engine call or a write that is still running in a thread.
+        # With the lock held the loop is between ticks, so no engine call or write is
+        # abandoned in a thread.
         async with self._lock:
             if self._task:
                 self._task.cancel()
@@ -104,11 +104,11 @@ class LiveSession:
         parameters: dict[str, float] | None = None,
     ) -> None:
         """Close the current session and begin a new one."""
-        # The new run is prepared first, so a bad parameter leaves the old one alone.
+        # Prepared first, so a bad parameter leaves the current session untouched.
         run = await asyncio.to_thread(Run, parameters, seed=seed, warm=warm)
         async with self._lock:
             if self.session_id:
-                # The closing reading, so that the last part of a minute counts.
+                # Closing reading for the unfinished minute.
                 self._pending_meter.append(self._run.meter())
                 await self._flush()
             opening = run.meter()
@@ -121,7 +121,7 @@ class LiveSession:
                 parameters=run.parameters,
             )
             await asyncio.to_thread(self._store.apply_retention)
-            # Nothing can fail from here on, so the switch is all or nothing.
+            # Nothing below can fail, so the switch is atomic.
             self.session_id = session_id
             self.name = name
             self.event_count = 0
@@ -231,7 +231,7 @@ class LiveSession:
         while True:
             await asyncio.sleep(max(0.0, TICK - (time.monotonic() - last_tick)))
             now = time.monotonic()
-            # After a stall, resume from now and do not race to catch up.
+            # Do not catch up after a stall.
             elapsed, last_tick = min(now - last_tick, 4 * TICK), now
             try:
                 async with self._lock:
@@ -253,8 +253,7 @@ class LiveSession:
                         await self._flush()
                         last_flush = now
             except Exception:
-                # A failed write must not end the simulation. The samples stay
-                # pending and are written on the next attempt.
+                # Samples stay pending and are written on the next attempt.
                 logger.exception("live tick failed")
                 last_flush = now
                 if sum(len(part.time) for part in self._pending) > MAX_PENDING:
@@ -268,16 +267,15 @@ class LiveSession:
         """Run forward, stopping at every whole minute to read the energy meter."""
         events: list[tuple[float, str, Any]] = []
         target = self._run.time + seconds
-        # Less than half a step rounds to nothing and would never finish.
+        # Less than half a step rounds to zero steps.
         while (remaining := target - self._run.time) >= STEP / 2:
             minute = (self._run.time + STEP / 2) // METER_PERIOD + 1
             to_reading = minute * METER_PERIOD - self._run.time
             samples = await asyncio.to_thread(
                 self._run.advance, min(remaining, to_reading)
             )
-            # Where the run really stopped decides, not where it was sent: the
-            # engine rounds half a step up and can reach a minute that the
-            # arithmetic above just misses.
+            # Decided from the actual stop: the engine rounds to whole steps and can
+            # reach a minute that `to_reading` just misses.
             now = self._run.time
             if abs(now - round(now / METER_PERIOD) * METER_PERIOD) < STEP / 2:
                 self._pending_meter.append(self._run.meter())

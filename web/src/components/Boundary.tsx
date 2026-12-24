@@ -9,7 +9,7 @@ const hasWebGL = (() => {
   }
 })();
 
-/** The panels work without 3D, so a missing or broken GPU only costs the picture. */
+/** Keeps the panels usable when WebGL is missing or fails. */
 export class Boundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   override state = { failed: !hasWebGL };
 

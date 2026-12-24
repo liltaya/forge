@@ -37,7 +37,7 @@ def _serve(arguments: argparse.Namespace) -> int:
 
     os.environ[DATABASE_VARIABLE] = str(arguments.database)
     uvicorn.run(
-        "apps.api.main:create_configured_app",
+        "forge.api.main:create_configured_app",
         factory=True,
         host=arguments.host,
         port=arguments.port,

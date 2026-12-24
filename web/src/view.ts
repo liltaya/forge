@@ -1,4 +1,4 @@
-// What the person is looking at: selection, overlay, camera and picture quality.
+// View state: selection, overlay, camera and picture quality.
 import { create } from 'zustand';
 
 export type Overlay = 'none' | 'temperature' | 'energy' | 'flow' | 'sensors';

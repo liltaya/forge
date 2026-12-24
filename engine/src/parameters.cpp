@@ -5,8 +5,8 @@
 
 namespace forge {
 
-// Values are typical of the equipment size and were not taken from one product.
-// docs/engineering-models.md lists the reasoning behind each group.
+// Typical values for the equipment size, except for the coolant pump. See
+// docs/engineering-models.md.
 PlantParameters default_parameters() {
     PlantParameters p{};
 

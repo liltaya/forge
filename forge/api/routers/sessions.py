@@ -9,8 +9,8 @@ from fastapi import APIRouter, HTTPException, Query, Response
 from fastapi import Path as PathParameter
 from fastapi.responses import StreamingResponse
 
-from apps.api.dependencies import Live, Store
-from apps.api.schemas.history import (
+from forge.api.dependencies import Live, Store
+from forge.api.schemas.history import (
     EnergyResponse,
     EventResponse,
     SeriesResponse,
@@ -36,7 +36,7 @@ def _split(value: str) -> list[str]:
 
 
 # These run in FastAPI's thread pool because SQLite calls block. A missing session
-# becomes a 404 in apps/api/main.py.
+# becomes a 404 in forge/api/main.py.
 
 
 @router.get("", response_model=list[SessionResponse])
@@ -99,7 +99,7 @@ async def energy(
         raise HTTPException(
             status_code=422, detail=f"interval must be one of {DEMAND_INTERVALS}"
         )
-    # The live session also gets what is not written yet, and the running minute.
+    # The live session adds readings not written yet and the running minute.
     current, recent = await live.meter()
     readings = await asyncio.to_thread(store.list_meter_readings, session_id)
     if session_id == current:
@@ -116,7 +116,7 @@ def export(
 ) -> Response:
     names = _split(signals)
     try:
-        # An error after the first byte could only cut the download short.
+        # Errors after the first byte cannot be reported any more.
         store.check_export(session_id, names)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc

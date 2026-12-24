@@ -3,9 +3,26 @@
 One process, one user, one machine. A C++ engine computes the plant, a Python
 service paces it, stores readings and streams frames, and a browser draws them.
 
+## Requirements
+
+| # | Requirement | Checked by |
+|---|---|---|
+| R1 | Every number on screen comes from the engine or is computed from it | a test that forbids random numbers in `web` |
+| R2 | Same parameters, seed and actions give the same run, bit for bit | snapshot and determinism tests |
+| R3 | Energy in equals energy out plus energy stored | an energy meter per flow, compared with the stored energy in the tests |
+| R4 | Each model states its units, assumptions, limits and a reference case | [engineering-models.md](engineering-models.md), [validation.md](validation.md) |
+| R5 | A fault changes a physical parameter, never an output | the fault table in `plant.cpp` |
+| R6 | Runs with Python, Node and a C++ compiler, nothing else | CI on Ubuntu and macOS |
+| R7 | A slow browser cannot slow or grow the server | bounded client queues, tested |
+
+Out of scope: connections to real devices, multiple users, computational fluid
+dynamics, finite elements and controller tuning.
+
+## Components
+
 ```mermaid
 flowchart LR
-    subgraph Browser["Browser (apps/web)"]
+    subgraph Browser["Browser (web)"]
         Store["live store<br/>newest frame, readings, events"]
         Scene["3D cell<br/>React Three Fiber"]
         Panels["panels and charts"]
@@ -14,7 +31,7 @@ flowchart LR
     end
 
     subgraph Service["Python service"]
-        API["apps/api<br/>FastAPI, loopback only"]
+        API["forge/api<br/>FastAPI, loopback only"]
         Live["forge.live<br/>pacing, fan-out"]
         Exp["forge.experiment<br/>twin runs"]
         Alarms["forge.alarms"]
@@ -45,13 +62,10 @@ flowchart LR
 | `engine/` | physics, sensors, faults, time steps | Python, wall time, storage |
 | `forge/run.py` | the engine, a run's own clock | databases, clients |
 | `forge/live.py` | pacing, persistence, subscribers | HTTP |
-| `forge/store.py` | tables and queries | the engine, except its version |
+| `forge/store.py` | tables and queries | the physics; it only copies the engine version and signal table into each session |
 | `forge/energy.py` | arithmetic on meter readings | the engine, the database, prices |
-| `apps/api` | HTTP, validation, access | physics |
-| `apps/web` | frames and series | how they were computed |
-
-There are no interfaces with a single implementation. Storage is SQLite and nothing
-else.
+| `forge/api/` | HTTP, validation, access | physics |
+| `web/` | frames and series | how they were computed |
 
 ## The step
 
@@ -96,7 +110,7 @@ requested number of points and return minimum, mean and maximum, so a spike stay
 visible at every zoom level.
 
 The key of the readings is (session, signal, time), so one signal over a time range is
-one contiguous read, and a write names every signal so that it uses the whole key too.
+one contiguous read. A write names every signal, so it uses the whole key as well.
 
 Energy has its own path. The engine integrates the electrical power of each consumer
 as a state of the model. The live loop stops at every whole simulated minute, copies

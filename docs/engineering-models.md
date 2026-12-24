@@ -1,8 +1,31 @@
 # Engineering models
 
-Every model is a textbook simplification with parameters typical for the size of the
-equipment. None was fitted to a real machine, and none should be used to design,
-size or control one.
+Every model is a textbook simplification. The coolant pump follows a manufacturer's
+catalogue; all other parameters are typical for the size of the equipment. None of this
+should be used to design, size or control a real machine.
+
+## The plant
+
+Warm aluminium billets arrive on a belt. Robot R-201 loads each one into a hydraulic
+press, the press forges it, and robot R-202 puts it back on the belt. A coolant loop
+removes heat from the die, the hydraulic oil and the largest motor.
+
+| Tag | Equipment | Modelled |
+|---|---|---|
+| CV-101 | Belt conveyor, 0.75 kW motor M-101 | motor, gearbox, belt friction, billets on the belt |
+| R-201, R-202 | Robot arms | cycle, tool-point motion, electrical power |
+| PR-301 | Hydraulic press | stroke sequence, oil demand, die temperature |
+| HPU-301 | Hydraulic power unit, 15 kW motor M-301 | motor, pump, accumulator, leakage, oil temperature |
+| P-401 | Coolant pump, 1.5 kW motor M-401 | motor, pump curves, loop flow, suction head, cavitation |
+| CT-401 | Dry cooler with a variable-speed fan | heat rejection, fan power |
+| T-401 | Coolant tank | bulk temperature |
+
+Every machine depends on another: without coolant the oil gets hot, hot oil leaks more,
+leakage loads the hydraulic motor, and a hot die stops the press, which backs billets up
+on the belt. Cabinets, barriers, columns and secondary pipework are scenery without a
+model.
+
+## Conventions
 
 Units are SI inside the engine, with temperatures in degrees Celsius because only
 differences enter the equations (the vapour-pressure formula is written for
@@ -98,8 +121,7 @@ the engine tests compare the model with every point.
 A third term in the head curve would lower its error to 0.57 m, and a third term in
 the power curve to 22 W. Both gains are smaller than the rounding and reading errors,
 so the two-term curves stay. The suction head is different: the catalogue curve rises
-with the cube of the flow, and the square that the first version used was off by
-0.6 m.
+with the cube of the flow, and a square would be off by 0.6 m.
 
 The loop resistance is not from a catalogue. It is chosen so that this pump delivers
 2 L/s in the cell. There the motor is not fully loaded and turns 1.3 % faster than the
@@ -108,8 +130,8 @@ The loop resistance is not from a catalogue. It is chosen so that this pump deli
 
 **Assumptions and limits.** A catalogue curve is the manufacturer's statement with a
 tolerance (EN ISO 9906 Grade 3B), not a measurement of one pump. The intensity curve
-and the 35 % are engineering judgement, not a correlation. The coolant is treated as water with constant
-density. Shaft power is not reduced by cavitation. Erosion of the impeller is not
+and the 35 % are engineering judgement, not a correlation. The coolant is treated as
+water with constant density. Shaft power is not reduced by cavitation. Erosion of the impeller is not
 modelled, and boiling is not either: results with coolant above about 95 °C mean
 nothing.
 
@@ -242,9 +264,8 @@ Faults change physical parameters. They never write to an output.
 | Sensor drift | offset on one reading, physics untouched |
 | Communication loss | readings of one machine missing, physics untouched |
 
-"Abnormal energy consumption" and "excessive vibration" from the original brief are
-results of the hydraulic leak and of unbalance or bearing wear, so they are not
-separate switches.
+High energy use and high vibration are results of the leak, unbalance or bearing wear,
+so they are not faults of their own.
 
 ## Energy audit
 

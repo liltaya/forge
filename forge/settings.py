@@ -15,5 +15,5 @@ def database_path() -> Path:
 
 def web_directory() -> Path:
     """Directory of the built interface."""
-    default = Path(__file__).resolve().parent.parent / "apps" / "web" / "dist"
+    default = Path(__file__).resolve().parent.parent / "web" / "dist"
     return Path(os.environ.get(WEB_VARIABLE, default))

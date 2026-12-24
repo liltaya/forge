@@ -1,10 +1,9 @@
-"""Energy analytics from the engine's own counters
+"""Energy analytics from the engine's energy counters
 
 The engine integrates the electrical power of every consumer and the heat flows of
-the cell as states of the model. A meter reading is a copy of those counters. All
-numbers here are differences of readings, so they are exact averages over their
-interval, the way a utility meter measures demand. Nothing is integrated from the
-sampled power signals.
+the cell as model states. A meter reading is a copy of those counters, and every
+number here is a difference of readings: an exact mean over its interval, as with a
+utility meter.
 """
 
 from __future__ import annotations
@@ -54,17 +53,12 @@ class EnergyReport:
 def analyse(readings: Sequence[Reading], interval: int) -> EnergyReport:
     """Totals, demand per interval and the energy balance between two readings.
 
-    The peak is the highest demand of a complete interval. An interval that the
-    session did not finish is reported and left out of the peak, because a short
-    average is not comparable with a full one. The load factor leaves it out as
-    well, so that it cannot exceed one.
-
-    A reading that lacks a counter, from a version that counted something else, is
-    ignored.
+    Peak and load factor use complete intervals only, because a short average is not
+    comparable with a full one. Readings that lack a counter, written by another
+    version, are ignored.
     """
     if interval not in DEMAND_INTERVALS:
         raise ValueError(f"interval must be one of {DEMAND_INTERVALS}")
-    # Two readings of the same instant are the same reading.
     needed = {*CONSUMERS, *HEAT_PATHS, "parts"}
     usable = [reading for reading in readings if needed <= reading[1].keys()]
     ordered = list(dict(sorted(usable, key=lambda reading: reading[0])).items())
@@ -89,8 +83,7 @@ def analyse(readings: Sequence[Reading], interval: int) -> EnergyReport:
     made = round(last["parts"] - first["parts"])
     average = energy * 3600.0 / (end - start)
 
-    # Readings lie on whole minutes, so every boundary is a reading. Interpolation
-    # only matters if one was lost.
+    # Every boundary is a reading; interpolation only bridges a lost one.
     edges = (
         np.arange(np.floor(start / interval), np.ceil(end / interval) + 1) * interval
     )

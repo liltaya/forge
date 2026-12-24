@@ -277,7 +277,7 @@ function Balance({ report }: { report: EnergyReport }) {
       </tbody>
       <tfoot>
         <tr><td colSpan={3} className="hint">
-          In minus out equals stored. The engine checks this balance at every step.
+          Stored is what went in minus what went out.
         </td></tr>
       </tfoot>
     </table>
