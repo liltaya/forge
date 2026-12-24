@@ -99,6 +99,8 @@ export const M = {
   }),
   marking: standard('#767d81', 0.8, 0),
   floor: standard('#494f52', 0.48, 0.1, { roughnessMap: concrete, bumpMap: concrete, bumpScale: 0.35 }),
+  // Matt, because the inspector looks along the open floor towards the back light.
+  stage: standard('#383e41', 0.95, 0),
   wall: standard('#343a3e', 0.8, 0.1),
 } satisfies Record<string, THREE.MeshStandardMaterial>;
 

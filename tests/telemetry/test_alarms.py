@@ -7,9 +7,12 @@ import math
 import pytest
 
 from forge.actions import Scenario
-from forge.alarms import CLEAR_DELAY, RAISE_DELAY, AlarmMonitor, Level
+from forge.alarms import AlarmMonitor, Level
 from forge.experiment import run_scenario
 from forge.registry import SIGNAL_INDEX, SIGNALS
+
+RAISE_DELAY = 3.0  # s, engine/src/alarms.cpp
+CLEAR_DELAY = 5.0
 
 TANK = SIGNAL_INDEX["T-401.temp"]
 FLOW = SIGNAL_INDEX["P-401.flow"]

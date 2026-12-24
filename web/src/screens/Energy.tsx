@@ -1,5 +1,5 @@
+import { api } from '@backend';
 import { useEffect, useMemo, useState } from 'react';
-import { api } from '../api';
 import { cost, loadTariff, money, saveTariff, ticks, timeTicks } from '../energy';
 import type { Tariff } from '../energy';
 import { clock, duration } from '../format';

@@ -1,5 +1,5 @@
+import { api } from '@backend';
 import { useState } from 'react';
-import { api } from '../api';
 import { duration, faultLabel } from '../format';
 import { useLive } from '../live';
 import type { FaultType, Registry } from '../types';

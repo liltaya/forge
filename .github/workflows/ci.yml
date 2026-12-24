@@ -61,6 +61,60 @@ jobs:
           UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
         run: ctest --test-dir build/san --output-on-failure --parallel 2
 
+  demo:
+    name: browser demo
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    env:
+      EMSDK_VERSION: 4.0.9
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install Emscripten
+        run: |
+          git clone --depth 1 https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
+          "$RUNNER_TEMP/emsdk/emsdk" install "$EMSDK_VERSION"
+          "$RUNNER_TEMP/emsdk/emsdk" activate "$EMSDK_VERSION"
+
+      - name: Build the engine and its tests for WebAssembly
+        run: |
+          source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          emcmake cmake -S . -B build/wasm -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/wasm --parallel
+
+      - name: Engine tests in WebAssembly
+        run: node build/wasm/engine/forge_engine_tests.js --gtest_brief=1
+
+      - name: WebAssembly against the native engine
+        run: |
+          python -m pip install -e ".[dev]"
+          pytest -q tests/engine/test_wasm.py
+
+      - name: Build the demo
+        working-directory: web
+        run: |
+          npm ci
+          npm run build:demo
+
+      - name: Browser tests
+        working-directory: web
+        run: |
+          npx playwright install --with-deps chromium
+          npm run e2e:demo
+
   service:
     name: service (${{ matrix.os }})
     runs-on: ${{ matrix.os }}

@@ -1,3 +1,4 @@
+import { api } from '@backend';
 import { useEffect } from 'react';
 import { TopBar } from './components/TopBar';
 import { connect, useLive } from './live';
@@ -32,9 +33,13 @@ export function App() {
 function Waiting() {
   return (
     <main className="waiting">
-      <h1>Waiting for the simulation server</h1>
-      <p>This page connects by itself once the server runs. Start it from the repository with:</p>
-      <pre>forge serve</pre>
+      {api.notice ? <h1>Loading the simulation</h1> : (
+        <>
+          <h1>Waiting for the simulation server</h1>
+          <p>This page connects by itself once the server runs. Start it from the repository with:</p>
+          <pre>forge serve</pre>
+        </>
+      )}
     </main>
   );
 }

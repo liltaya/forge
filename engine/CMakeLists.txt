@@ -1,5 +1,6 @@
 add_library(
     forge_engine STATIC
+    src/alarms.cpp
     src/parameters.cpp
     src/plant.cpp
     src/sensors.cpp

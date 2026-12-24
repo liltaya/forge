@@ -15,9 +15,11 @@ Linux, GCC 13 and Python 3.13.
 | Engine, GCC 13 | `ctest --test-dir build/dev` | 99 of 99 |
 | Engine, Clang 18 | the same with `-DCMAKE_CXX_COMPILER=clang++` | 99 of 99 |
 | Engine under ASan and UBSan | `-DENABLE_SANITIZERS=ON` | 99 of 99, no reports |
-| Service | `pytest` | 135 of 135 |
-| Interface logic | `npm test` in `web` | 19 of 19 |
+| Engine as WebAssembly, Emscripten 4.0.9 | `node build/wasm/engine/forge_engine_tests.js` | 99 of 99 |
+| Service | `pytest` | 136 of 136, one of them only with a WebAssembly build |
+| Interface logic | `npm test` in `web` | 22 of 22 |
 | Browser, with axe on five screens | `npm run e2e` in `web` | 12 of 12 |
+| Browser demo without a service | `npm run e2e:demo` in `web` | 3 of 3 |
 
 CI runs all of them on Ubuntu, and the engine and service suites on macOS as well.
 
@@ -58,6 +60,10 @@ number says by itself.
   ranges at the longest allowed step it stays below 1e-4.
 - **Billets.** Fed = finished + in the cell at every second for half an hour of
   overload, and no two billets come closer than the set spacing.
+
+- **Platforms.** After one simulated hour with a hydraulic leak, the WebAssembly engine and
+  the native one agree in all 59 state values and 32 readings, here to the last bit. The
+  test allows 1e-6, because another math library may round differently.
 
 ## Energy report
 

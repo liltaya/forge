@@ -9,9 +9,9 @@
 .inspector-list a { text-decoration: none; border-radius: 50%; }
 .inspector-list a[aria-current] .tag { border-color: var(--cyan); box-shadow: 0 0 0 1.5px var(--cyan); }
 .inspector-stage { grid-area: stage; position: relative; min-width: 0; min-height: 0; overflow: hidden; }
-.inspector-title { position: absolute; left: 18px; top: 14px; max-width: 25rem; pointer-events: none; }
+.inspector-title { position: absolute; left: 18px; top: 14px; max-width: min(25rem, 100% - 36px); pointer-events: none; }
 .inspector-title h1 { font: 600 20px/1.2 var(--sans); margin-bottom: 4px; }
-.stage-tools { position: absolute; left: 18px; bottom: 14px; display: flex; align-items: center; gap: 8px; }
+.stage-tools { position: absolute; left: 18px; bottom: 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; max-width: calc(100% - 36px); }
 .stage-tools label { display: flex; align-items: center; gap: 10px; height: 28px; padding: 0 12px; background: rgba(28, 32, 36, 0.92); border-radius: var(--radius); white-space: nowrap; color: var(--ink); }
 .stage-tools input { width: 150px; }
 .inspector-side { grid-area: side; padding: 12px 14px 16px; overflow-y: auto; border-left: 1px solid var(--line); background: var(--panel); }

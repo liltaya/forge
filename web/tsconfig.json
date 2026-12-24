@@ -12,7 +12,11 @@
     "noFallthroughCasesInSwitch": true,
     "skipLibCheck": true,
     "noEmit": true,
-    "types": ["vite/client", "node"]
+    "types": ["vite/client", "node"],
+    "paths": {
+      "@backend": ["./src/backend/server.ts"],
+      "@engine/forge_engine.mjs": ["./src/backend/engine.d.ts"]
+    }
   },
-  "include": ["src", "tests"]
+  "include": ["src", "tests", "e2e", "e2e-demo"]
 }

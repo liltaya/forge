@@ -1,5 +1,5 @@
+import { api } from '@backend';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { api } from '../api';
 import { Chart, SERIES_COLORS } from '../components/Chart';
 import type { Line, Marker, Rule } from '../components/Chart';
 import { StatusMark } from '../components/Tag';
@@ -77,6 +77,7 @@ export function Telemetry() {
 
   if (!registry || !session) return <main className="loading">Waiting for the simulation</main>;
 
+  const earlier = sessions.filter((one) => one.id !== session && one.duration > 10);
   const units = [...new Set(chosen.map((id) => infos.get(id)!.unit))];
   const width = data.main[0]?.width ?? 1;
 
@@ -120,20 +121,24 @@ export function Telemetry() {
               Leave zoom, {clock(zoom[0])} to {clock(zoom[1])}
             </button>
           )}
-          <label>
-            Compare with
-            <select value={other?.id ?? ''} onChange={(event) => setOther(sessions.find((one) => one.id === Number(event.target.value)) ?? null)}>
-              <option value="">nothing</option>
-              {sessions.filter((one) => one.id !== session && one.duration > 10).map((one) => (
-                <option key={one.id} value={one.id}>Session {one.id}, {one.name}, {duration(one.duration)}</option>
-              ))}
-            </select>
-          </label>
-          <span className="plot-export">
-            Export this session
-            <a href={api.exportUrl(session, 'csv', chosen)} download>CSV</a>
-            <a href={api.exportUrl(session, 'json', chosen)} download>JSON</a>
-          </span>
+          {earlier.length > 0 && (
+            <label>
+              Compare with
+              <select value={other?.id ?? ''} onChange={(event) => setOther(sessions.find((one) => one.id === Number(event.target.value)) ?? null)}>
+                <option value="">nothing</option>
+                {earlier.map((one) => (
+                  <option key={one.id} value={one.id}>Session {one.id}, {one.name}, {duration(one.duration)}</option>
+                ))}
+              </select>
+            </label>
+          )}
+          {api.exportUrl && (
+            <span className="plot-export">
+              Export this session
+              <a href={api.exportUrl(session, 'csv', chosen)} download>CSV</a>
+              <a href={api.exportUrl(session, 'json', chosen)} download>JSON</a>
+            </span>
+          )}
         </div>
         {error && <p className="error" role="alert">{error}</p>}
         {!chosen.length && <p className="empty">Choose a signal on the left to plot it.</p>}

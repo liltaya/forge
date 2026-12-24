@@ -19,6 +19,7 @@ Decisions that shaped the code, with the alternatives and the cost. All were mad
 | [D12](#d12-scope-after-the-first-stage) | Scope after the first stage |
 | [D13](#d13-coolant-pump-fitted-to-a-catalogue) | Coolant pump fitted to a catalogue |
 | [D14](#d14-energy-from-the-engines-counters) | Energy from the engine's counters |
+| [D15](#d15-the-demo-runs-the-engine-in-the-browser) | The demo runs the engine in the browser |
 
 ## D01 Engine as a C++ library in the service process
 
@@ -148,3 +149,22 @@ stability.
   session.
 - **Cost:** a session that ends without its closing reading loses up to one minute.
 - **Not built:** time-of-use prices, power factor and reactive power.
+
+## D15 The demo runs the engine in the browser
+
+- **Considered:** a hosted Python service, a recorded session played back, or the engine
+  compiled to WebAssembly.
+- **Chosen:** WebAssembly. A hosted service costs money, needs accounts or limits, and
+  gives every visitor the same cell. A recording cannot react. The C++ engine compiles
+  unchanged and runs at several hundred times real time in the browser.
+- **One description of the engine.** `bindings/describe.hpp` turns the tables and the
+  state into objects for both languages, so a field cannot exist on one side only.
+- **Alarms moved from Python into the engine,** because the demo would otherwise need a
+  second implementation. The old and the new version gave the same events for 120,000
+  random samples before the old one was removed.
+- **`@backend` is chosen at build time.** Screens call one interface, implemented by the
+  service client and by a Web Worker. The worker keeps slow drawing from slowing the
+  simulation.
+- **Cost:** a second toolchain in CI, and some session bookkeeping (pacing, rollups,
+  spectrum) that exists in Python and in TypeScript. The energy report and the scenario
+  lab are left out of the demo to keep that part small.

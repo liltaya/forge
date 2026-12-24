@@ -5,6 +5,8 @@ feeds hot billets to two robots and a hydraulic press, and a coolant loop keeps 
 the hydraulic oil and the largest motor from overheating. You can run the cell, inject
 faults, and follow how they spread from machine to machine.
 
+**[Run it in your browser](https://liltaya.github.io/forge/)**, nothing to install.
+
 ![Overview of the cell after the coolant pump has tripped: billets queue on the belt, the press is held because the die is too hot, and three machines carry warning or alarm marks](docs/images/overview.png)
 
 The picture shows one fault. The cooling air of the 1.5 kW pump motor is blocked, and
@@ -52,7 +54,7 @@ forge run examples/scenarios/pump-motor-overheats.json
 
 ```mermaid
 flowchart LR
-    Engine["Engine, C++20<br/>physics, sensors, faults"] -- pybind11 --> Service["Service, Python<br/>pacing, alarms, analysis"]
+    Engine["Engine, C++20<br/>physics, sensors, faults, alarms"] -- pybind11 --> Service["Service, Python<br/>pacing, storage, analysis"]
     Service --> DB[("SQLite")]
     Service -- "WebSocket, REST" --> Web["Interface, TypeScript<br/>React, three.js"]
 ```
@@ -67,6 +69,8 @@ flowchart LR
   simulated second, with rollups. Slow clients lose frames, not data.
 - **Interface.** All machines are built in code, without model files. Every moving part
   reads the engine state.
+- **Browser demo.** The same engine compiled to WebAssembly, in a Web Worker, without the
+  service. It leaves out the energy report and the scenario lab.
 
 | Document | Content |
 |---|---|
@@ -84,7 +88,7 @@ flowchart LR
 | Energy balance error over one simulated hour | 4e-9 of the energy that went in |
 | Reference cases from closed forms, standards and hand calculations | 21, all within tolerance |
 | Coolant pump against the manufacturer's curves | head within 0.83 m, power within 48 W, suction head within 0.18 m |
-| Tests | 99 engine, 135 service, 19 interface, 12 browser |
+| Tests | 99 engine, 136 service, 22 interface, 15 browser |
 | Deliberate errors found by the tests | 81 of 82; [14 got through](docs/validation.md#mutation-checks) before the missing tests were written |
 | Engine speed | about 1600 times real time on one 2.3 GHz core |
 
@@ -111,6 +115,14 @@ ctest --test-dir build/dev --output-on-failure
 cd web
 npm test
 npx playwright install chromium && npm run e2e
+```
+
+The browser demo needs [Emscripten](https://emscripten.org) 4.0.9:
+
+```bash
+emcmake cmake -S . -B build/wasm -DCMAKE_BUILD_TYPE=Release
+cmake --build build/wasm
+(cd web && npm run build:demo && npm run e2e:demo)
 ```
 
 `npm run dev` in `web` serves the interface with hot reload next to a running

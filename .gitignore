@@ -12,6 +12,7 @@ __pycache__/
 
 # Build output
 dist/
+dist-demo/
 build/
 build-*/
 compile_commands.json

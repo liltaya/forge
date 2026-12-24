@@ -1,5 +1,5 @@
+import { api } from '@backend';
 import { useState } from 'react';
-import { api } from '../api';
 import { clock } from '../format';
 import { useLive } from '../live';
 import { useRoute } from '../route';
@@ -34,7 +34,7 @@ export function TopBar() {
 
   const newSession = async () => {
     setBusy(true);
-    await run(() => api.reset({ name: 'Live session', seed: 1, warm: true, parameters: {} }));
+    await run(api.reset);
     setBusy(false);
   };
 
@@ -44,7 +44,7 @@ export function TopBar() {
         <Wordmark />FORGE
       </a>
       <nav aria-label="Screens">
-        {SCREENS.map(([id, label]) => (
+        {SCREENS.filter(([id]) => api.screens.includes(id)).map(([id, label]) => (
           <a
             key={id} href={id === 'inspect' ? `#/inspect/${equipment}` : `#/${id}`}
             aria-current={screen === id ? 'page' : undefined}
@@ -53,6 +53,7 @@ export function TopBar() {
           </a>
         ))}
       </nav>
+      {api.notice && <a className="topbar-notice" href={api.notice.href}>{api.notice.text}</a>}
       <div className="topbar-state">
         <span role="status">
           {status === 'lost' && <span className="topbar-lost">Connection lost, trying again</span>}

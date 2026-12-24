@@ -8,6 +8,7 @@
 | Coolant pump fitted to a manufacturer's catalogue | done |
 | Service: live session, telemetry storage, rollups, export, twin runs | done |
 | Interface: overview, inspector, telemetry, energy, scenario lab | done |
+| Browser demo with the engine as WebAssembly | done |
 
 ## Next
 
@@ -25,6 +26,7 @@
 
 - The scenario lab saves scenario files but cannot load them, and takes one fault. Files
   with several faults run through `forge run`.
+- The browser demo is copied to its site by hand after `npm run build:demo`.
 - Parameters other than the ambient temperature can only be set through the API.
 - After a belt restart the throughput can read up to twice the press limit for a few
   minutes, because billets leave the belt in a burst.
