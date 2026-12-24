@@ -48,7 +48,7 @@ PumpParameters scaled(PumpParameters p) {
     p.shutoff_power *= power;
     p.power_slope *= power / flow;
     p.npsh_required_0 *= length;
-    p.npsh_required_q *= curve;
+    p.npsh_required_q *= unit(0, -8, 3);
     p.density *= unit(1, -3, 0);
     p.gravity *= unit(0, 1, -2);
     return p;

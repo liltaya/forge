@@ -323,3 +323,53 @@ def test_slow_speeds_do_not_run_fast(quick_store: TelemetryStore) -> None:
 
     simulated, elapsed = asyncio.run(scenario())
     assert simulated == pytest.approx(0.1 * elapsed, rel=0.1)
+
+
+def test_the_meter_survives_a_failed_write_and_closes_on_stop(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def scenario() -> tuple[list[float], list[float]]:
+        store = TelemetryStore(tmp_path / "meter.db")
+        live = LiveSession(store)
+        # No background loop, so nothing is written unless this test asks for it.
+        await live.reset(name="meter")
+        await live.step(90)
+        session = live.session_id
+
+        write = store.add_meter_readings
+        with monkeypatch.context() as patch:
+            patch.setattr(store, "add_meter_readings", _refuse)
+            await live.step(1)
+            with pytest.raises(OSError):
+                await live._flush()
+        monkeypatch.setattr(store, "add_meter_readings", write)
+        await live._flush()
+        kept = [t for t, _ in store.list_meter_readings(session)]
+
+        await live.stop()
+        closed = [t for t, _ in store.list_meter_readings(session)]
+        store.close()
+        return kept, closed
+
+    kept, closed = asyncio.run(scenario())
+    assert kept == [0.0, 60.0]
+    assert closed == [0.0, 60.0, 91.1]
+
+
+def test_stop_after_a_failed_start_is_quiet(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def scenario() -> None:
+        store = TelemetryStore(tmp_path / "failed.db")
+        monkeypatch.setattr(store, "create_session", _refuse)
+        live = LiveSession(store)
+        with pytest.raises(OSError):
+            await live.start()
+        await live.stop()
+        store.close()
+
+    asyncio.run(scenario())
+
+
+def _refuse(*_: object, **__: object) -> None:
+    raise OSError("disk full")

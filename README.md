@@ -8,7 +8,7 @@ the cell, break it, and watch the damage travel from machine to machine.
 ![Overview of the cell after the coolant pump has tripped: billets queue on the belt, the press is held because the die is too hot, and three machines carry warning or alarm marks](docs/images/overview.png)
 
 The picture above is one fault: something blocks the cooling air of the 1.5 kW pump
-motor. It takes an hour to trip. Then the coolant stops, the die heats up, the press
+motor. It takes about 40 minutes to trip. Then the coolant stops, the die heats up, the press
 interlock holds, and the belt fills. Nothing in the code describes that chain. It
 comes out of the coupled equations.
 
@@ -45,7 +45,10 @@ forge run examples/scenarios/pump-motor-overheats.json
 | Overview | the cell in 3D with temperature, power, flow and sensor views; readings, faults and a timeline of events |
 | Inspector | one machine, taken apart if it has parts worth seeing; readings, set points, vibration spectrum, motor data |
 | Telemetry | up to four signals on synchronised charts, limits, events, comparison with an earlier session, CSV and JSON export |
+| Energy | energy, peak demand and load factor of a session, cost with your own tariff, shares by machine, and the energy balance of the cell |
 | Scenario lab | an experiment run twice from the same seed, with and without the fault, and the order in which readings changed |
+
+![Energy screen: energy, peak demand, load factor and cost of a session, a bar chart of mean power per five minutes that drops after the pump trip, shares by machine and the energy balance](docs/images/energy.png)
 
 ![Scenario lab: a diagram of the machines the fault reached and after how long, a table comparing the healthy run with the faulty one, and six charts](docs/images/lab.png)
 
@@ -57,7 +60,9 @@ forge run examples/scenarios/pump-motor-overheats.json
   the line. 25 continuous states, fixed-step RK4 at 2 ms.
 - **Nine faults.** Each changes a physical parameter, never an output.
 - **Service, Python.** FastAPI streams the newest state over a WebSocket and stores
-  one reading per signal and simulated second in SQLite, with rollups.
+  one reading per signal and simulated second in SQLite, with rollups. Energy is not
+  integrated from those readings: the engine counts it, and the service stores the
+  counters once per simulated minute.
 - **Interface, TypeScript.** React and three.js. All machines are built in code; there
   are no model files.
 
@@ -71,31 +76,34 @@ The equations, parameters and limits of every model are in
 | Check | Result |
 |---|---|
 | Energy balance over one simulated hour | error of 4e-9 of the energy that went in |
-| Models against closed-form solutions, hand calculations and standards | 14 reference cases, all within their tolerance |
-| Engine tests with GCC and Clang, and under ASan and UBSan | 73 of 73 |
-| Service tests, browser tests including axe on every screen | 97 of 97, 10 of 10 |
+| Models against closed-form solutions, hand calculations and standards | 17 reference cases, all within their tolerance |
+| Coolant pump against the catalogue curves of a real pump | head within 0.83 m, power within 48 W, suction head within 0.18 m |
+| Engine tests with GCC and Clang, and under ASan and UBSan | 76 of 76 |
+| Service tests, browser tests including axe on every screen | 116 of 116, 12 of 12 |
+| Energy report against the engine's energy counters | equal to 12 digits |
 | Engine speed | about 1600 times real time on one 2.3 GHz core |
-| Deliberate errors put into the code to test the tests | 18 of 19 found |
+| Deliberate errors put into the code to test the tests | 31 of 32 found, seven of them only after a test was added |
 
-Two separate AI reviews of the first version found ten real defects that all tests had
-missed, among them a pump with an efficiency of 135 %. They are fixed and listed. No
-person has reviewed the code yet.
+Separate AI reviews found thirteen confirmed defects that all tests had missed, among
+them a pump with an efficiency of 135 % and a load factor of 145 %. They are fixed and listed.
+No person has reviewed the code yet.
 
 Details, commands and the defects are in
 [docs/validation.md](docs/validation.md).
 
 ## Limitations
 
-- Nothing is validated against a real machine. The checks show that the equations are
-  solved correctly, not that they describe your pump.
+- Nothing is validated against a measurement. Only the coolant pump follows the
+  catalogue curves of a real pump, a Pedrollo CP 160B. Every other parameter is a
+  typical value.
 - Bearing and cavitation vibration levels are signal models, not predictions.
 - The die runs colder than real aluminium forging dies, which are heated.
 - Heat exchangers react instantly, branch flows are fixed shares, the die is one
   temperature.
 - One user on one machine. There is no authentication, so the server only listens on
   loopback.
-- Energy analytics, anomaly detection, remaining-life estimates, replay and reports
-  are planned and not built. See [planning/IMPLEMENTATION_PLAN.md](planning/IMPLEMENTATION_PLAN.md).
+- Anomaly detection, remaining-life estimates, replay and reports are planned and not
+  built. See [planning/IMPLEMENTATION_PLAN.md](planning/IMPLEMENTATION_PLAN.md).
 
 ## Development
 

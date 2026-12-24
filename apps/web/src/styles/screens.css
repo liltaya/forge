@@ -104,10 +104,62 @@ tbody td { color: var(--ink); }
 .lab-charts figcaption { display: flex; justify-content: space-between; gap: 10px; padding-right: 12px; color: var(--ink); }
 .lab-charts figcaption .hint { display: inline-flex; align-items: center; gap: 6px; }
 
+/* ---------- energy ---------- */
+
+.energy { display: grid; grid-template-columns: 296px minmax(0, 1fr); min-height: 0; }
+.energy-form { display: grid; align-content: start; gap: 10px; padding: 12px 14px 18px; overflow-y: auto; border-right: 1px solid var(--line); background: var(--panel); }
+.energy-form label { display: grid; gap: 3px; min-width: 0; }
+.energy-form select { width: 100%; }
+.energy-form h3 { margin-top: 8px; padding-top: 10px; border-top: 1px solid var(--line); }
+.energy-form .segmented { margin-top: 3px; }
+.energy-unit { grid-template-columns: 96px auto; justify-content: start; }
+.energy-report { min-width: 0; padding: 14px 18px 24px; overflow-y: auto; }
+
+.figures { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px 0; margin-bottom: 20px; }
+.figures > div { padding: 0 14px; border-left: 1px solid var(--line); }
+.figures > div:nth-child(4n + 1) { padding-left: 0; border-left: 0; }
+.figures dd { color: var(--mute); }
+.figures dd b { font-size: 24px; line-height: 1.2; font-stretch: 88%; }
+
+.demand { padding: 10px 14px 6px; background: var(--panel); }
+.demand figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 20px; margin-bottom: 14px; }
+.demand-told { color: var(--ink); }
+.demand-plot { position: relative; height: 220px; margin-left: 34px; }
+.demand-line { position: absolute; left: 0; right: 0; border-top: 1px solid var(--line); }
+.demand-line i { position: absolute; right: calc(100% + 8px); top: -9px; color: var(--mute); font-size: 12px; }
+.demand-bars { position: absolute; inset: 0; display: flex; align-items: stretch; }
+.demand-bars > div { display: flex; align-items: flex-end; flex-basis: 0; min-width: 0; padding: 0 1px; }
+.demand-bars[data-dense] > div { padding: 0; }
+.demand-bars i { display: block; width: 100%; min-height: 1px; background: #5f6b74; border-radius: 2px 2px 0 0; }
+.demand-bars[data-dense] i { border-radius: 0; }
+.demand-bars i[data-peak] { background: var(--cyan); }
+.demand-bars i[data-open] { background: none; box-shadow: inset 0 0 0 1px #8a949b; }
+.demand-bars i[data-on] { background: var(--ink); }
+.demand-times { position: relative; height: 18px; margin: 5px 0 0 34px; color: var(--mute); font-size: 12px; }
+.demand-times span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.demand-times span:first-child { transform: none; }
+.demand-key { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+.demand-swatch { display: inline-block; width: 10px; height: 10px; }
+.demand-swatch[data-peak] { background: var(--cyan); }
+.demand-swatch[data-open] { margin-left: 14px; box-shadow: inset 0 0 0 1px #8a949b; }
+.demand .order { margin: 8px 0 4px; }
+.demand .order th:nth-child(2) { text-align: right; padding-left: 10px; color: var(--mute); }
+
+.energy-split { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(280px, 1fr); gap: 32px; align-items: start; margin-top: 22px; }
+.machines-bar { width: 38%; padding-left: 14px; }
+.machines-bar i { display: block; height: 10px; min-width: 1px; background: #5f6b74; border-radius: 0 2px 2px 0; }
+.machines td, .balance td { font-weight: 600; }
+.balance td:nth-child(2) { color: var(--mute); font-weight: 400; }
+.balance tr[data-side="kept"] > * { border-top-color: var(--line-strong); }
+.balance tfoot td { text-align: left; padding: 6px 0 0; font-weight: 400; white-space: normal; }
+
 @media (max-width: 1000px) {
   .inspector { grid-template: "list list" auto "stage stage" 52vh "side side" auto "bottom bottom" auto / minmax(0, 1fr); }
   .inspector-list { grid-auto-flow: column; justify-content: start; padding: 8px 12px; border-right: 0; border-bottom: 1px solid var(--line); overflow-x: auto; }
-  .inspector-bottom, .lab-top, .telemetry, .lab { grid-template-columns: minmax(0, 1fr); }
+  .inspector-bottom, .lab-top, .telemetry, .lab, .energy, .energy-split { grid-template-columns: minmax(0, 1fr); }
+  .energy-form { border-right: 0; border-bottom: 1px solid var(--line); }
+  .figures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .figures > div:nth-child(2n + 1) { padding-left: 0; border-left: 0; }
   .inspector-side { border-left: 0; border-top: 1px solid var(--line); }
   .picker { max-height: 260px; border-right: 0; border-bottom: 1px solid var(--line); }
 }
