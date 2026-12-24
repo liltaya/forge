@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -10,6 +11,7 @@ from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy.exc import OperationalError
 
 from forge import __version__
 from forge.api.routers.experiments import router as experiment_router
@@ -21,6 +23,8 @@ from forge.api.security import refusal
 from forge.live import LiveSession
 from forge.settings import database_path, web_directory
 from forge.store import SessionNotFoundError, TelemetryStore
+
+logger = logging.getLogger("forge.api")
 
 ROUTERS = (
     health_router,
@@ -48,8 +52,10 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         await live.start()
         yield
     finally:
-        await live.stop()
-        store.close()
+        try:
+            await live.stop()
+        finally:
+            store.close()
 
 
 def create_app(*, database: Path, web: Path | None = None) -> FastAPI:
@@ -75,6 +81,13 @@ def create_app(*, database: Path, web: Path | None = None) -> FastAPI:
     @application.exception_handler(SessionNotFoundError)
     async def missing(_request: Request, _error: SessionNotFoundError) -> Response:
         return JSONResponse({"detail": "Session not found"}, status_code=404)
+
+    @application.exception_handler(OperationalError)
+    async def unavailable(_request: Request, error: OperationalError) -> Response:
+        logger.error("database unavailable: %s", error.orig)
+        return JSONResponse(
+            {"detail": "The database is locked or cannot be written"}, status_code=503
+        )
 
     @application.exception_handler(RequestValidationError)
     async def invalid(_request: Request, error: RequestValidationError) -> Response:

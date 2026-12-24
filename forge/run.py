@@ -128,11 +128,10 @@ class Run:
                     simulation.replace_bearing(action.machine)
 
     def view(self) -> dict[str, Any]:
-        """Geometry-level state for the 3D scene, plus controls and energy."""
+        """Geometry-level state for the 3D scene, plus the controls."""
         with self._lock:
             view = self._simulation.view()
             view["controls"] = self._simulation.controls()
-            view["energy"] = self._simulation.energy()
         for fault in view["faults"]:
             fault["start"] = round(fault["start"] - self._origin, 6)
         return view
@@ -141,16 +140,11 @@ class Run:
         with self._lock:
             return self._simulation.waveform(machine, sample_rate, count)
 
-    def energy(self) -> dict[str, float]:
-        with self._lock:
-            return self._simulation.energy()
-
     def meter(self) -> tuple[float, dict[str, float]]:
         """The time and the cumulative counters: joules, and finished parts."""
         with self._lock:
-            counters: dict[str, float] = dict(self._simulation.energy())
-            counters["parts"] = float(self._simulation.view()["parts_done"])
-            return round(self._simulation.time - self._origin, 6), counters
+            time = round(self._simulation.time - self._origin, 6)
+            return time, self._simulation.meter()
 
     @property
     def energy_residual(self) -> float:

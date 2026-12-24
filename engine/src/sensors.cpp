@@ -61,7 +61,7 @@ constexpr std::array<SignalInfo, 32> signals{{
     {"CELL.belt_queue", cell, "Billets waiting", "parts", 0.0, 1.0, none, none, 5.0, 7.0, 0.0, false},
     {"CELL.ambient_temp", cell, "Ambient temperature", "\u00b0C", 0.1, 0.1, none, none, none, none, 8.0, true},
     {"CELL.power", cell, "Cell power", "kW", 0.05, 0.01, none, none, none, none, 4.0, true},
-    {"CELL.efficiency", cell, "Energy per part", "Wh/part", 0.0, 0.1, none, none, none, none, 0.0, false},
+    {"CELL.energy_per_part", cell, "Energy per part", "Wh/part", 0.0, 0.1, none, none, none, none, 0.0, false},
 }};
 
 double ram_travel(const PlantParameters& p, const PlantState& state) {
@@ -96,10 +96,8 @@ std::vector<double> true_values(
     const auto vibration = [&](MachineId machine) { return 1e3 * f.vibration[machine].total(); };
     const auto power = [&](MachineId machine) { return 1e-3 * f.electrical[machine].electrical_power; };
 
-    double waiting = 0.0;
-    for (const Billet& billet : state.billets) {
-        if (billet.place == BilletPlace::infeed) waiting += 1.0;
-    }
+    const auto waiting =
+        static_cast<double>(billets_waiting(state, plant.parameters().conveyor));
     const double rate = throughput_per_hour(state, time);
 
     return {

@@ -63,9 +63,9 @@ export function Faults({ equipment }: { equipment: string }) {
           <button type="button" onClick={() => run(() => api.act({ type: 'reset_trips' }))}>Reset all trips</button>
         </div>
       )}
-      {view && view.damage > 0.02 && (
+      {view && view.life_used > 0.05 && (
         <div className="fault-active">
-          <span>{motor!.id} bearing<small>{Math.round(view.damage * 100)} % of rated life used</small></span>
+          <span>{motor!.id} bearing<small>{Math.round(view.life_used * 100)} % of rated life used</small></span>
           <button type="button" onClick={() => run(() => api.act({ type: 'replace_bearing', machine: motor!.id }))}>
             Replace bearing
           </button>

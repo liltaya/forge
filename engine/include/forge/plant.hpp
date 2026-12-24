@@ -314,6 +314,7 @@ struct PlantState {
 struct Flows {
     std::array<MotorElectrical, machine_count> electrical{};
     std::array<double, machine_count> load_torque{};
+    std::array<double, machine_count> motor_loss{};    // W, copper, iron and friction
     std::array<VibrationComponents, machine_count> vibration{};
     double belt_speed = 0.0;
     double belt_force = 0.0;
@@ -345,7 +346,8 @@ public:
 
     PlantState initial_state(std::uint64_t seed) const;
 
-    // Advances one step: discrete logic first, then the continuous states.
+    // Advances one step: drives, then the continuous states, then the line, press and
+    // robots.
     void step(PlantState& state, double dt, Method method, std::uint64_t seed) const;
 
     Flows flows(const PlantState& state, double time, std::uint64_t seed) const;
@@ -386,5 +388,8 @@ private:
 FaultEffects fault_effects(const PlantState& state, double time);
 
 double throughput_per_hour(const PlantState& state, double time);
+
+// Billets standing on the infeed, at the pick stop or behind another billet.
+std::size_t billets_waiting(const PlantState& state, const ConveyorParameters& belt);
 
 }  // namespace forge

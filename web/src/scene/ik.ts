@@ -1,7 +1,7 @@
 // Inverse kinematics of the drawn robot arm: a turntable, two links and a gripper.
 // The engine only knows the tool point; the joint angles exist for the picture.
 
-export interface Pose {
+interface Pose {
   yaw: number;      // about the vertical axis
   shoulder: number; // upper arm above horizontal
   elbow: number;    // forearm relative to the upper arm, negative bends down
@@ -12,7 +12,7 @@ export interface Pose {
 export const ARM = { shoulder: 0.82, reach0: 0.18, upper: 1.12, fore: 1.18, tool: 0.36 };
 
 /** The gripper points down over the belt and forwards into the press. */
-export function toolTilt(z: number): number {
+function toolTilt(z: number): number {
   const s = Math.min(1, Math.max(0, (-z - 0.25) / 0.9));
   return (Math.PI / 2) * s * s * (3 - 2 * s);
 }

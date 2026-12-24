@@ -78,7 +78,8 @@ flowchart LR
 5. Billets move, then the press sequence, then the robots.
 
 `Plant::derivative` is the only function that evaluates the physics. The same call
-fills the values the sensors read, so a reading cannot disagree with the equations.
+fills the values the sensors read, so readings and equations share one source. The
+[exception](engineering-models.md#induction-motors) is motor power while a drive ramps.
 
 ## A frame
 
@@ -92,7 +93,8 @@ History never comes from the stream. A client that reconnects, or notices from
 `event_count` that it missed events, reads them from the database.
 
 If the database refuses writes, the readings wait in memory and are retried. After
-20,000 rows the run pauses, because continuing would lose data.
+20,000 rows the run pauses, because continuing would lose data, and the frame carries the
+reason to the interface.
 
 ## Storage
 
@@ -121,13 +123,15 @@ utility meter. Peak demand only counts intervals that were completed. For the li
 session the report also uses the readings that are not written yet.
 
 A session ends after 24 simulated hours, about 70 MB. Raw readings are kept for the
-five newest sessions, rollups and events for a hundred.
+five newest sessions, rollups and events for a hundred. Both limits are applied in the
+transaction that creates a session.
 
 ## Determinism
 
 Engine time is a step counter times the step, never a sum. Noise is a hash of seed,
 stream and index. `PlantState` is trivially copyable, so a snapshot is a copy of the
-bytes and a restored run continues bit for bit. GCC and Clang builds agree bit for
+bytes and a restored run continues bit for bit. Its header holds the step and a hash of
+the parameters, and a snapshot from another plant is refused. GCC and Clang builds agree bit for
 bit on the machine used here because multiply-adds are not contracted and both use
 the same math library. Another math library may differ in the last digit, so
 equality across platforms is not claimed.

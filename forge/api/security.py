@@ -2,20 +2,14 @@
 
 from __future__ import annotations
 
-from ipaddress import ip_address
 from urllib.parse import urlsplit
 
 from fastapi import HTTPException, status
 from starlette.requests import HTTPConnection
 
+from forge.settings import is_loopback
+
 LOOPBACK_HOSTNAMES = frozenset({"localhost", "127.0.0.1", "::1"})
-
-
-def _is_loopback_address(host: str) -> bool:
-    try:
-        return ip_address(host).is_loopback
-    except ValueError:
-        return False
 
 
 def refusal(connection: HTTPConnection) -> str | None:
@@ -27,7 +21,7 @@ def refusal(connection: HTTPConnection) -> str | None:
     BuildScope, for HTTP and WebSocket alike.
     """
     client = connection.client.host if connection.client else ""
-    if not _is_loopback_address(client):
+    if not is_loopback(client):
         return "Loopback clients only"
 
     host = connection.headers.get("host", "")
@@ -40,8 +34,11 @@ def refusal(connection: HTTPConnection) -> str | None:
 
     origin = connection.headers.get("origin")
     if origin is not None:
-        parsed = urlsplit(origin)
-        if parsed.scheme not in {"http", "https"} or parsed.netloc != host:
+        try:
+            scheme, netloc = urlsplit(origin)[:2]
+        except ValueError:
+            return "Malformed Origin header"
+        if scheme not in {"http", "https"} or netloc != host:
             return "Cross-origin requests are not allowed"
     return None
 

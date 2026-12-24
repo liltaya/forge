@@ -1,6 +1,6 @@
 import type { ActiveFault, Level, LiveEvent, Registry, Signal } from './types';
 
-export function decimals(resolution: number): number {
+function decimals(resolution: number): number {
   return Math.max(0, Math.min(4, Math.round(-Math.log10(resolution))));
 }
 

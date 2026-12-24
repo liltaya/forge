@@ -3,7 +3,7 @@ import { create } from 'zustand';
 
 export type Overlay = 'none' | 'temperature' | 'energy' | 'flow' | 'sensors';
 export type CameraMode = 'orbit' | 'isometric' | 'walk';
-export type Quality = 'high' | 'low';
+type Quality = 'high' | 'low';
 
 interface ViewState {
   selected: string | null;

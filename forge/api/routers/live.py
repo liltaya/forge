@@ -13,11 +13,9 @@ from forge.actions import Action
 from forge.api.dependencies import Live
 from forge.api.schemas.live import ResetRequest, RunRequest, SpeedRequest, StepRequest
 from forge.api.security import require_local_request
-from forge.live import LiveSession, Subscriber
+from forge.live import SessionFullError, Subscriber, TooManyClientsError
 from forge.registry import MACHINES
 from forge.spectrum import amplitude_spectrum
-
-MAX_CLIENTS = 8
 
 router = APIRouter(prefix="/api/live", tags=["live"])
 
@@ -39,7 +37,12 @@ async def speed(body: SpeedRequest, live: Live) -> None:
 
 @router.post("/step", status_code=204)
 async def step(body: StepRequest, live: Live) -> None:
-    await live.step(body.seconds)
+    try:
+        await live.step(body.seconds)
+    except SessionFullError as exc:
+        raise HTTPException(
+            status_code=409, detail="The session is full, start a new one"
+        ) from exc
 
 
 @router.post("/reset")
@@ -68,15 +71,13 @@ async def spectrum(
     sample_rate: Annotated[float, Query(ge=8000, le=51200)] = 12800,
     count: Annotated[int, Query(ge=1024, le=65536)] = 8192,
 ) -> dict[str, Any]:
-    """Velocity waveform and spectrum of one motor, in mm/s."""
+    """Velocity spectrum of one motor in mm/s, from a synthesised waveform."""
     if machine not in MACHINES:
         raise HTTPException(status_code=404, detail=f"unknown motor: {machine}")
     wave = 1000 * await live.waveform(machine, sample_rate=sample_rate, count=count)
     result = amplitude_spectrum(wave, sample_rate)
     return {
         "machine": machine,
-        "sample_rate": sample_rate,
-        "waveform": wave[:1024].round(4).tolist(),
         "frequency": result.frequency.round(3).tolist(),
         "amplitude": result.amplitude.round(5).tolist(),
     }
@@ -85,31 +86,32 @@ async def spectrum(
 @router.websocket("/stream", dependencies=[Depends(require_local_request)])
 async def stream(websocket: WebSocket, live: Live) -> None:
     """Push frames until the client leaves. Anything the client sends is refused."""
-    if live.clients >= MAX_CLIENTS:
+    try:
+        async with live.subscribe() as subscriber:
+            await websocket.accept()
+            await _relay(websocket, subscriber)
+    except TooManyClientsError:
         await websocket.close(code=1013, reason="Too many clients")
         return
-    await websocket.accept()
-    async with live.subscribe() as subscriber:
-        sender = asyncio.create_task(_send(websocket, subscriber, live))
-        receiver = asyncio.create_task(websocket.receive())
-        _, unfinished = await asyncio.wait(
-            {sender, receiver}, return_when=asyncio.FIRST_COMPLETED
-        )
-        for task in unfinished:
-            task.cancel()
-        # wait() does not swallow a cancellation of this handler, gather() can.
-        done, _ = await asyncio.wait({sender, receiver})
-        for task in done:
-            if not task.cancelled():
-                task.exception()  # a closed socket is the normal way to end
     with contextlib.suppress(RuntimeError, WebSocketDisconnect):
         await websocket.close(code=1008, reason="This socket only sends")
 
 
-async def _send(
-    websocket: WebSocket, subscriber: Subscriber, live: LiveSession
-) -> None:
+async def _relay(websocket: WebSocket, subscriber: Subscriber) -> None:
+    sender = asyncio.create_task(_send(websocket, subscriber))
+    receiver = asyncio.create_task(websocket.receive())
+    _, unfinished = await asyncio.wait(
+        {sender, receiver}, return_when=asyncio.FIRST_COMPLETED
+    )
+    for task in unfinished:
+        task.cancel()
+    # wait() does not swallow a cancellation of this handler, gather() can.
+    done, _ = await asyncio.wait({sender, receiver})
+    for task in done:
+        if not task.cancelled():
+            task.exception()  # a closed socket is the normal way to end
+
+
+async def _send(websocket: WebSocket, subscriber: Subscriber) -> None:
     while True:
-        frame = await subscriber.get()
-        frame["dropped"] = subscriber.dropped
-        await websocket.send_json(frame)
+        await websocket.send_json(await subscriber.get())

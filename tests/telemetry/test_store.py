@@ -70,6 +70,38 @@ def test_writing_twice_changes_nothing(store: TelemetryStore) -> None:
     assert len(raw.t) == 60
 
 
+def test_a_view_that_starts_inside_a_bucket_shows_all_of_it(
+    store: TelemetryStore,
+) -> None:
+    session = new_session(store)
+    store.append(session, recorded(60))
+    [whole] = store.query(session, ["CELL.power"], 0, 60, max_points=10)
+    [part] = store.query(session, ["CELL.power"], 15, 60, max_points=10)
+    assert part.width == 10
+    assert part.t == [10, 20, 30, 40, 50, 60]
+    assert part.mean == whole.mean[1:]
+
+
+def test_events_are_read_from_where_the_client_stopped(store: TelemetryStore) -> None:
+    session = new_session(store)
+    store.add_events(session, [(float(t), "action", {"n": t}) for t in range(5)])
+    events = store.list_events(session)
+    later = store.list_events(session, after=events[2]["id"])
+    assert [event["data"]["n"] for event in later] == [3, 4]
+
+
+def test_duration_is_the_time_of_the_last_reading(store: TelemetryStore) -> None:
+    session, samples = new_session(store), recorded(60)
+    last = int(samples.time[-1])
+    first, second = samples.time <= 40, samples.time > 40
+    for part in (second, first):  # a retry can write the older part last
+        store.append(
+            session,
+            Samples(samples.time[part], samples.measured[part], samples.actual[part]),
+        )
+    assert store.get_session(session)["duration"] == last
+
+
 def test_missing_readings_stay_missing(store: TelemetryStore) -> None:
     session, samples = new_session(store), recorded(60, lose_pump=True)
     store.append(session, samples)
@@ -98,14 +130,16 @@ def test_unknown_names_are_rejected(store: TelemetryStore) -> None:
         store.query(session + 1, ["CELL.power"], 0, 10)
 
 
-def test_retention_thins_then_deletes(store: TelemetryStore) -> None:
-    ids = [new_session(store, f"run {i}") for i in range(5)]
+def test_a_new_session_thins_and_deletes_old_ones(tmp_path: Path) -> None:
+    store = TelemetryStore(tmp_path / "small.db", keep_raw=2, keep_sessions=4)
     samples = recorded(60)
-    for session in ids:
-        store.append(session, samples)
+    ids = []
+    for i in range(5):
+        ids.append(new_session(store, f"run {i}"))
+        store.append(ids[-1], samples)
 
-    assert store.apply_retention(keep_raw=2, keep_sessions=4) == (2, 1)
     assert [row["id"] for row in store.list_sessions()] == ids[:0:-1]
+    assert [row["raw_kept"] for row in store.list_sessions()] == [1, 1, 0, 0]
     # Thinned sessions still answer, from rollups.
     [series] = store.query(ids[1], ["CELL.power"], 0, 60)
     assert series.width == 10 and len(series.t) == 7
@@ -118,7 +152,7 @@ def test_retention_thins_then_deletes(store: TelemetryStore) -> None:
             {"id": ids[0]},
         ).scalar_one()
     assert orphans == 0
-    assert store.apply_retention(keep_raw=2, keep_sessions=4) == (0, 0)
+    store.close()
 
 
 def test_csv_and_json_exports_agree(store: TelemetryStore) -> None:

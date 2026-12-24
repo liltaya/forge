@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import math
 import time
 from collections.abc import Iterator
@@ -11,6 +12,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
 
 from forge import live as live_module
 from forge.actions import InjectFault, ResetTrips
@@ -29,9 +31,8 @@ def test_the_run_advances_and_streams(client: TestClient) -> None:
     client.post("/api/live/speed", json={"speed": 20})
     with client.websocket_connect(STREAM) as socket:
         frames = [socket.receive_json() for _ in range(12)]
-    sequence = [frame["seq"] for frame in frames]
-    assert sequence == sorted(set(sequence))
-    assert frames[-1]["t"] > frames[0]["t"]
+    times = [frame["t"] for frame in frames]
+    assert times == sorted(times) and times[-1] > times[0]
     assert len(frames[-1]["values"]) == len(SIGNALS)
 
 
@@ -133,11 +134,10 @@ def test_spectrum_is_in_millimetres_per_second(client: TestClient) -> None:
 def test_slow_subscriber_is_bounded_and_keeps_the_newest() -> None:
     subscriber = Subscriber()
     for i in range(1000):
-        subscriber.put({"seq": i})
-    assert subscriber.dropped == 1000 - QUEUE_LENGTH
+        subscriber.put({"t": i})
 
     async def drain() -> list[int]:
-        return [(await subscriber.get())["seq"] for _ in range(QUEUE_LENGTH)]
+        return [(await subscriber.get())["t"] for _ in range(QUEUE_LENGTH)]
 
     assert asyncio.run(drain()) == [996, 997, 998, 999]
 
@@ -245,6 +245,32 @@ def test_a_full_session_stops(
     assert 20 <= frame["t"] < 45
 
 
+def test_a_full_session_takes_no_more_steps(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pause(client)
+    now = client.get("/api/live").json()["t"]
+    monkeypatch.setattr(live_module, "MAX_DURATION", now + 5)
+    assert client.post("/api/live/step", json={"seconds": 10}).status_code == 204
+    assert client.post("/api/live/step", json={"seconds": 10}).status_code == 409
+    assert client.get("/api/live").json()["t"] == pytest.approx(now + 10)
+
+
+def test_only_a_few_clients_can_stream(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(live_module, "MAX_CLIENTS", 1)
+    with client.websocket_connect(STREAM) as first:
+        first.receive_json()
+        with (
+            pytest.raises(WebSocketDisconnect) as refused,
+            client.websocket_connect(STREAM),
+        ):
+            pass
+        assert refused.value.code in (1013, 1006)
+        first.receive_json()
+
+
 def test_the_run_pauses_when_storage_stays_broken(
     quick_store: TelemetryStore, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -253,18 +279,34 @@ def test_the_run_pauses_when_storage_stays_broken(
     def broken(*_: Any) -> None:
         raise OSError("disk full")
 
-    async def scenario() -> bool:
+    async def newest(subscriber: Subscriber) -> dict[str, Any]:
+        """The last frame a client was sent, once no more arrive."""
+        frame: dict[str, Any] = {}
+        with contextlib.suppress(TimeoutError):
+            while True:
+                frame = await asyncio.wait_for(subscriber.get(), 1.5)
+        return frame
+
+    async def scenario() -> tuple[dict[str, Any], dict[str, Any]]:
         live = LiveSession(quick_store)
         await live.start()
         await live.set_speed(100)
-        monkeypatch.setattr(quick_store, "append", broken)
-        await asyncio.sleep(2.5)
-        running = live.running
-        monkeypatch.undo()
+        async with live.subscribe() as subscriber:
+            with monkeypatch.context() as patch:
+                patch.setattr(quick_store, "append", broken)
+                stopped = await newest(subscriber)
+            recovered = await newest(subscriber)
         await live.stop()
-        return running
+        return stopped, recovered
 
-    assert asyncio.run(scenario()) is False
+    stopped, recovered = asyncio.run(scenario())
+    # The client is told, or it would show a frozen cell as running.
+    assert not stopped["running"] and "stored" in stopped["problem"]
+    # Nothing was lost, and the run waits for the user.
+    assert recovered["problem"] is None and not recovered["running"]
+    end = int(recovered["t"])
+    [series] = quick_store.query(recovered["session"], ["CELL.power"], 0, end)
+    assert series.t == list(range(1, end + 1))
 
 
 def test_shutdown_stores_everything_once(quick_store: TelemetryStore) -> None:
@@ -288,16 +330,13 @@ def test_shutdown_stores_everything_once(quick_store: TelemetryStore) -> None:
 def test_a_failed_reset_keeps_the_old_session(
     quick_store: TelemetryStore, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def broken(**_: Any) -> None:
-        raise OSError("disk full")
-
     async def scenario() -> tuple[int, int, float]:
         live = LiveSession(quick_store)
         await live.start()
         await live.set_running(False)
         await live.step(30)
         before = live.session_id
-        monkeypatch.setattr(quick_store, "apply_retention", broken)
+        monkeypatch.setattr(quick_store, "_apply_retention", _refuse)
         with pytest.raises(OSError):
             await live.reset(name="next")
         await live.step(30)
@@ -306,8 +345,62 @@ def test_a_failed_reset_keeps_the_old_session(
 
     before, after, end = asyncio.run(scenario())
     assert before == after and end > 60
+    assert [row["id"] for row in quick_store.list_sessions()] == [before]
     [series] = quick_store.query(before, ["CELL.power"], 0, 100)
     assert series.t == list(range(1, int(end) + 1))
+
+
+def test_a_cold_session_starts_without_alarms(client: TestClient) -> None:
+    client.post("/api/live/reset", json={"name": "cold", "warm": False})
+    pause(client)
+    client.post("/api/live/step", json={"seconds": 30})
+    frame = client.get("/api/live").json()
+    # Flow and pressure are still low. That is a start-up and not a fault.
+    assert frame["values"][SIGNAL_INDEX["HPU-301.oil_temp"]] < 30
+    assert frame["alarms"] == {}
+    assert frame["event_count"] == 0
+
+
+def test_the_idle_clock_starts_when_the_last_client_leaves(
+    quick_store: TelemetryStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(live_module, "IDLE_TIMEOUT", 1.0)
+
+    async def scenario() -> tuple[bool, bool]:
+        live = LiveSession(quick_store)
+        await live.start()
+        async with live.subscribe():
+            await asyncio.sleep(1.5)  # longer than the limit
+        await asyncio.sleep(0.4)
+        soon = live.running
+        await asyncio.sleep(1.2)
+        later = live.running
+        await live.stop()
+        return soon, later
+
+    assert asyncio.run(scenario()) == (True, False)
+
+
+def test_a_stalled_loop_skips_the_time_it_lost(
+    quick_store: TelemetryStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def scenario() -> tuple[float, float]:
+        live = LiveSession(quick_store)
+        await live.start()
+        await live.set_speed(10)
+        await asyncio.sleep(0.3)
+        before = (await live.state())["t"]
+        time.sleep(2.0)  # noqa: ASYNC251, the hang is the point
+        await asyncio.sleep(0.3)
+        after = (await live.state())["t"]
+        lag = live.lag
+        await live.stop()
+        return after - before, lag
+
+    moved, lag = asyncio.run(scenario())
+    # At most four ticks of the lost two seconds, and what ran since.
+    assert moved < 10
+    assert 0 < lag < 1
 
 
 def test_slow_speeds_do_not_run_fast(quick_store: TelemetryStore) -> None:

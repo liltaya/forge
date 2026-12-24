@@ -5,7 +5,7 @@ import { create } from 'zustand';
 import { api } from './api';
 import type { Frame, LiveEvent, Registry, Signal } from './types';
 
-export type Status = 'connecting' | 'open' | 'lost';
+type Status = 'connecting' | 'open' | 'lost';
 
 const HISTORY = 600; // points kept for the small trend lines
 const HISTORY_STEP = 1; // s of simulated time between them
@@ -44,7 +44,8 @@ const { getState: get, setState: set } = useLive;
 let lastReading = 0;
 let refetch = 0;
 
-export function receive(frame: Frame, now: number): void {
+/** Takes a frame. `resumed` marks the first one after a lost connection. */
+export function receive(frame: Frame, now: number, resumed = false): void {
   const state = get();
   const fresh = state.frame?.session !== frame.session;
   const switched = state.frame?.running !== frame.running;
@@ -56,15 +57,16 @@ export function receive(frame: Frame, now: number): void {
     interval: Math.min(Math.max(now - state.receivedAt, 16), 250),
   });
 
-  if (fresh) {
-    set({ events: [], history: { t: [], values: [] } });
-    if (frame.event_count > 0) loadEvents(frame.session);
+  if (fresh) set({ events: [] });
+  if (fresh || resumed) {
+    set({ history: { t: [], values: [] } });
     void loadHistory(frame);
-  } else {
-    if (frame.events.length) set({ events: [...state.events, ...frame.events] });
-    // A gap in the count means a frame with events was dropped.
-    if (get().events.length < frame.event_count) loadEvents(frame.session);
   }
+  // The database can be ahead of the socket, so only events that the count says are
+  // missing are added. Too few afterwards means a frame with events was dropped.
+  const missing = frame.event_count - get().events.length;
+  if (missing > 0 && frame.events.length) set({ events: [...get().events, ...frame.events.slice(-missing)] });
+  if (get().events.length < frame.event_count) loadEvents(frame.session);
 
   const { history } = get();
   const last = history.t.at(-1) ?? -Infinity;
@@ -136,8 +138,9 @@ export function connect(): () => void {
     socket = new WebSocket(`${scheme}://${location.host}/api/live/stream`);
     socket.onmessage = (message) => {
       delay = 500;
+      const resumed = get().status === 'lost';
       if (get().status !== 'open') set({ status: 'open' });
-      receive(JSON.parse(message.data as string) as Frame, performance.now());
+      receive(JSON.parse(message.data as string) as Frame, performance.now(), resumed);
     };
     socket.onclose = retry;
   };

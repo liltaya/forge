@@ -205,7 +205,7 @@ function Datasheet({ machine }: { machine: string }) {
     ['Losses', `${Math.round(now.loss)} W`, `${Math.round(sheet.rated_loss)} W`],
     ['Winding temperature', `${now.winding_temp.toFixed(1)} °C`, `trips at ${sheet.trip_temperature} °C`],
     ['Frame temperature', `${now.frame_temp.toFixed(1)} °C`, ''],
-    ['Bearing life used', `${(now.damage * 100).toFixed(2)} %`, `L10 ${Math.round(sheet.rating_life_hours / 1000)} 000 h`],
+    ['Bearing life used', `${(now.life_used * 100).toFixed(2)} %`, `L10 ${Math.round(sheet.rating_life_hours / 1000)} 000 h`],
   ];
   return (
     <table className="datasheet">

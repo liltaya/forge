@@ -7,17 +7,12 @@
 #include <string>
 #include <vector>
 
+#include "support.hpp"
+
 using namespace forge;
+using testing_support::signal_index;
 
 namespace {
-
-std::size_t signal_index(std::string_view id) {
-    const auto table = signal_table();
-    for (std::size_t i = 0; i < table.size(); ++i) {
-        if (table[i].id == id) return i;
-    }
-    throw std::runtime_error("no such signal: " + std::string(id));
-}
 
 struct Effect {
     const char* signal;

@@ -1,4 +1,4 @@
-import type { Frame, Level, Registry } from './types';
+import type { CellView, Frame, Level, Registry } from './types';
 
 const RANK: Record<Level, number> = { normal: 0, missing: 1, warning: 2, alarm: 3 };
 
@@ -17,7 +17,17 @@ export function equipmentLevel(frame: Frame | null, equipment: string): Level {
   );
 }
 
-/** One or two words for what a machine is doing. */
+function press(cell: CellView): string {
+  if (cell.press_hold) return 'held, too hot';
+  if (cell.press === 'open_done') return 'open, full';
+  if (cell.press !== 'open_empty') return cell.press;
+  if (!cell.billets.some((billet) => billet.place === 'press')) return 'open, empty';
+  // Loaded, and neither held nor closing: the robot is still inside or pressure is low.
+  const inside = ['releasing', 'clearing'].includes(cell.robots[0]?.phase ?? '');
+  return inside ? 'being loaded' : 'waiting for pressure';
+}
+
+/** A few words for what a machine is doing. */
 export function activity(frame: Frame, equipment: string, registry: Registry): string {
   const { cell } = frame;
   const motor = registry.machines.find((machine) => machine.equipment === equipment);
@@ -26,7 +36,7 @@ export function activity(frame: Frame, equipment: string, registry: Registry): s
   switch (equipment) {
     case 'R-201': return cell.robots[0]?.phase ?? '';
     case 'R-202': return cell.robots[1]?.phase ?? '';
-    case 'PR-301': return cell.press_hold ? 'held, too hot' : cell.press.replace('_', ', ').replace('done', 'full');
+    case 'PR-301': return press(cell);
     case 'HPU-301': return !cell.controls.hydraulic_enabled ? 'off' : cell.pump_loaded ? 'charging' : 'idling';
     case 'CT-401': return cell.fan_speed > 0.01 ? 'running' : 'stopped';
     case 'T-401': return '';

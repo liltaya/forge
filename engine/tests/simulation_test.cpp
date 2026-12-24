@@ -74,6 +74,11 @@ TEST(SimulationTest, RejectsForeignSnapshots) {
     other.step = 0.004;
     other.sample_period = 0.1;
     EXPECT_THROW(Simulation(default_parameters(), other).restore(simulation.snapshot()), std::invalid_argument);
+
+    // The same bytes in a plant with a lighter belt would break the energy balance.
+    PlantParameters lighter = default_parameters();
+    lighter.conveyor.belt_mass = 180.0;
+    EXPECT_THROW(Simulation(lighter, {}).restore(simulation.snapshot()), std::invalid_argument);
 }
 
 TEST(SimulationTest, FailedRestoreLeavesTheRunAlone) {

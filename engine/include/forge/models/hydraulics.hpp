@@ -50,18 +50,20 @@ inline double oil_volume_at(const HydraulicParameters& p, double pressure) {
         * (1.0 - std::pow(p.precharge_pressure / pressure, 1.0 / p.polytropic_exponent));
 }
 
-// Laminar leakage. It fades out as the accumulator empties, because the bladder
-// then closes the port.
+// Share of the outlet that is open. The bladder closes it over the last 0.1 L.
+inline double outlet_opening(double oil_volume) {
+    return std::clamp(oil_volume / 1e-4, 0.0, 1.0);
+}
+
+// Laminar leakage.
 inline double leakage_flow(
     const HydraulicParameters& p, double pressure, double oil_temperature,
     double oil_volume, double leakage_factor
 ) {
-    constexpr double closing_volume = 1e-4;  // m^3
     const double viscosity = std::exp(
         p.leakage_temperature_coefficient * (oil_temperature - p.reference_oil_temperature)
     );
-    const double open = std::clamp(oil_volume / closing_volume, 0.0, 1.0);
-    return p.leakage * leakage_factor * viscosity * pressure * open;
+    return p.leakage * leakage_factor * viscosity * pressure * outlet_opening(oil_volume);
 }
 
 }  // namespace forge

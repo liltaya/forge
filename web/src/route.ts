@@ -3,12 +3,12 @@ import { useSyncExternalStore } from 'react';
 // Hash routes, like the portfolio site, so the built files work from any path.
 export type Screen = 'overview' | 'inspect' | 'telemetry' | 'energy' | 'lab';
 
-export interface Route {
+interface Route {
   screen: Screen;
   equipment: string;
 }
 
-export const DEFAULT_EQUIPMENT = 'P-401';
+const DEFAULT_EQUIPMENT = 'P-401';
 
 export function parse(hash: string): Route {
   const [screen = '', equipment = ''] = hash.replace(/^#\/?/, '').split('/');

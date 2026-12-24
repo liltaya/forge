@@ -28,6 +28,15 @@ QUEUE_LENGTH = 4  # frames a client may fall behind
 IDLE_TIMEOUT = 120.0  # s without a client before the run pauses
 MAX_PENDING = 20_000  # rows held while the database refuses writes, about 10 MB
 MAX_DURATION = 86400.0  # s of simulated time in one session, about 70 MB
+MAX_CLIENTS = 8
+
+
+class SessionFullError(RuntimeError):
+    """The session has reached MAX_DURATION."""
+
+
+class TooManyClientsError(RuntimeError):
+    """MAX_CLIENTS are already connected."""
 
 
 class Subscriber:
@@ -36,11 +45,8 @@ class Subscriber:
     def __init__(self) -> None:
         self._frames: deque[dict[str, Any]] = deque(maxlen=QUEUE_LENGTH)
         self._ready = asyncio.Event()
-        self.dropped = 0
 
     def put(self, frame: dict[str, Any]) -> None:
-        if len(self._frames) == QUEUE_LENGTH:
-            self.dropped += 1
         self._frames.append(frame)
         self._ready.set()
 
@@ -65,7 +71,7 @@ class LiveSession:
 
         self.running = False
         self.speed = 1.0
-        self.sequence = 0
+        self.problem: str | None = None  # why the run paused by itself
         self.event_count = 0
         self.lag = 0.0
         self._owed = 0.0  # s of simulated time shorter than one step
@@ -120,10 +126,10 @@ class LiveSession:
                 warm=warm,
                 parameters=run.parameters,
             )
-            await asyncio.to_thread(self._store.apply_retention)
             # Nothing below can fail, so the switch is atomic.
             self.session_id = session_id
             self.name = name
+            self.problem = None
             self.event_count = 0
             self._run = run
             self._alarms = AlarmMonitor(warm=warm)
@@ -137,6 +143,7 @@ class LiveSession:
     async def set_running(self, running: bool) -> None:
         async with self._lock:
             self.running = running
+            self.problem = None
             self._last_seen = time.monotonic()
             self._publish([])
 
@@ -147,6 +154,8 @@ class LiveSession:
 
     async def step(self, seconds: float) -> None:
         async with self._lock:
+            if self.full:
+                raise SessionFullError
             await self._advance(seconds)
 
     async def apply(self, action: Action) -> None:
@@ -173,6 +182,8 @@ class LiveSession:
     async def subscribe(self) -> AsyncIterator[Subscriber]:
         subscriber = Subscriber()
         async with self._lock:
+            if len(self._subscribers) >= MAX_CLIENTS:
+                raise TooManyClientsError
             subscriber.put(self.frame([]))
             self._subscribers.add(subscriber)
         self._last_seen = time.monotonic()
@@ -198,13 +209,12 @@ class LiveSession:
         """The newest state. `event_count` lets a client notice missed events."""
         return {
             "type": "frame",
-            "seq": self.sequence,
             "session": self.session_id,
             "t": self._run.time,
             "running": self.running,
             "speed": self.speed,
             "full": self.full,
-            "lag": round(self.lag, 3),
+            "problem": self.problem,
             "values": [finite(float(value)) for value in self._latest],
             "alarms": self._alarms.active(),
             "events": [
@@ -215,7 +225,6 @@ class LiveSession:
         }
 
     def _publish(self, events: list[tuple[float, str, Any]]) -> None:
-        self.sequence += 1
         self.event_count += len(events)
         if not self._subscribers:
             return
@@ -252,13 +261,19 @@ class LiveSession:
                     if now - last_flush >= FLUSH_PERIOD:
                         await self._flush()
                         last_flush = now
+                        if self.problem:
+                            self.problem = None
+                            self._publish([])
             except Exception:
                 # Samples stay pending and are written on the next attempt.
                 logger.exception("live tick failed")
                 last_flush = now
-                if sum(len(part.time) for part in self._pending) > MAX_PENDING:
+                waiting = sum(len(part.time) for part in self._pending)
+                if waiting > MAX_PENDING and not self.problem:
                     logger.error("pausing, telemetry cannot be stored")
                     self.running = False
+                    self.problem = "Readings cannot be stored, so the run has paused"
+                    self._publish([])
 
     def _idle(self, now: float) -> bool:
         return not self._subscribers and now - self._last_seen > IDLE_TIMEOUT

@@ -1,6 +1,7 @@
 #include "forge/simulation.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstring>
 #include <stdexcept>
@@ -9,12 +10,23 @@
 namespace forge {
 namespace {
 
-constexpr std::uint64_t snapshot_magic = 0x464f524745303032ULL;  // "FORGE002"
+constexpr std::uint64_t snapshot_magic = 0x464f524745303033ULL;  // "FORGE003"
 
 struct SnapshotHeader {
     std::uint64_t magic = snapshot_magic;
-    double step = 0.0;   // time is counted in steps, so they must match
+    double step = 0.0;             // time is counted in steps, so they must match
+    std::uint64_t parameters = 0;  // the stored energy only makes sense for its own plant
 };
+
+// FNV-1a over the bytes. The struct holds nothing but doubles, so it has no padding.
+std::uint64_t fingerprint(const PlantParameters& parameters) {
+    static_assert(std::is_trivially_copyable_v<PlantParameters>);
+    std::array<unsigned char, sizeof(PlantParameters)> bytes;
+    std::memcpy(bytes.data(), &parameters, bytes.size());
+    std::uint64_t hash = 0xcbf29ce484222325ULL;
+    for (const unsigned char byte : bytes) hash = (hash ^ byte) * 0x100000001b3ULL;
+    return hash;
+}
 
 void require(bool condition, const char* message) {
     if (!condition) throw std::invalid_argument(message);
@@ -39,6 +51,17 @@ void check_fault(const Fault& fault) {
     require(fault.target < targets, "fault target does not exist");
     if (fault.kind == FaultKind::sensor_drift) {
         require(signal_table()[fault.target].physical, "this value does not come from a sensor");
+    }
+}
+
+void check_state(const PlantState& state) {
+    constexpr const char* damaged = "snapshot is damaged";
+    require(state.fault_count <= max_faults, damaged);
+    for (std::uint32_t i = 0; i < state.fault_count; ++i) check_fault(state.faults[i]);
+    require(state.press <= PressPhase::open_done, damaged);
+    for (const Robot& robot : state.robots) require(robot.phase < RobotPhase::count, damaged);
+    for (const Billet& billet : state.billets) {
+        require(billet.place <= BilletPlace::outfeed, damaged);
     }
 }
 
@@ -141,11 +164,14 @@ void Simulation::replace_bearing(MachineId machine) {
     run_.state.y[at(machine, damage)] = 0.0;
 }
 
+double Simulation::stored_energy() const {
+    return plant_.stored_energy(run_.state) - run_.initial_energy;
+}
+
 double Simulation::energy_residual() const {
     const Plant::Balance balance = plant_.energy_balance(run_.state);
     if (balance.input <= 0.0) return 0.0;
-    const double stored = plant_.stored_energy(run_.state) - run_.initial_energy;
-    return (balance.net - stored) / balance.input;
+    return (balance.net - stored_energy()) / balance.input;
 }
 
 std::vector<double> Simulation::waveform(
@@ -165,7 +191,9 @@ std::vector<double> Simulation::waveform(
 
 std::string Simulation::snapshot() const {
     static_assert(std::is_trivially_copyable_v<RunState>);
-    const SnapshotHeader header{snapshot_magic, options_.step};
+    const SnapshotHeader header{
+        snapshot_magic, options_.step, fingerprint(plant_.parameters())
+    };
     std::string bytes(sizeof(header) + sizeof(RunState), '\0');
     std::memcpy(bytes.data(), &header, sizeof(header));
     std::memcpy(bytes.data() + sizeof(header), &run_, sizeof(RunState));
@@ -178,12 +206,15 @@ void Simulation::restore(const std::string& bytes) {
     std::memcpy(&header, bytes.data(), sizeof(header));
     require(header.magic == snapshot_magic, "not a FORGE snapshot");
     require(header.step == options_.step, "snapshot was taken with another step");
+    require(
+        header.parameters == fingerprint(plant_.parameters()),
+        "snapshot was taken with other parameters"
+    );
 
     // Checked before it replaces anything, because indices from it are used later.
     RunState loaded;
     std::memcpy(&loaded, bytes.data() + sizeof(header), sizeof(RunState));
-    require(loaded.state.fault_count <= max_faults, "snapshot is damaged");
-    for (std::uint32_t i = 0; i < loaded.state.fault_count; ++i) check_fault(loaded.state.faults[i]);
+    check_state(loaded.state);
     run_ = loaded;
     samples_.clear();
 }

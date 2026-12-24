@@ -51,6 +51,8 @@ add_executable(
     tests/units_test.cpp
     tests/plant_test.cpp
     tests/faults_test.cpp
+    tests/interlocks_test.cpp
+    tests/sensors_test.cpp
     tests/simulation_test.cpp
 )
 target_link_libraries(forge_engine_tests PRIVATE forge_engine GTest::gtest_main)

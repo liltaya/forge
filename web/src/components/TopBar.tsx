@@ -16,7 +16,7 @@ const SCREENS: [Screen, string][] = [
 ];
 const SPEEDS = [1, 5, 20, 60, 200];
 
-export function Wordmark() {
+function Wordmark() {
   return (
     <svg className="wordmark-sign" viewBox="0 0 32 32" aria-hidden="true">
       <path d="M5 4h22v6H11.5v4H23v5.6H11.5V28H5Z" />
@@ -58,6 +58,7 @@ export function TopBar() {
           {status === 'lost' && <span className="topbar-lost">Connection lost, trying again</span>}
           {status === 'connecting' && 'Connecting'}
           {status === 'open' && frame?.full && <span className="topbar-lost">24 hours simulated, start a new session</span>}
+          {status === 'open' && frame?.problem && <span className="topbar-lost">{frame.problem}</span>}
           {error && <span className="topbar-lost">{error}</span>}
         </span>
         {status === 'open' && frame && (

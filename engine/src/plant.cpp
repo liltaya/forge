@@ -30,25 +30,21 @@ Billet* find(PlantState& state, BilletPlace place) {
     return nullptr;
 }
 
-// Billet furthest along one belt section, starting below `limit`.
-Billet* leading(PlantState& state, BilletPlace place, std::uint64_t after) {
-    Billet* best = nullptr;
-    for (Billet& billet : state.billets) {
+// Billet furthest along one belt section among those fed later than number `after`.
+template <typename State>
+auto* leading(State& state, BilletPlace place, std::uint64_t after) {
+    decltype(&state.billets[0]) best = nullptr;
+    for (auto& billet : state.billets) {
         if (billet.place != place || billet.number <= after) continue;
         if (!best || billet.number < best->number) best = &billet;
     }
     return best;
 }
 
-// Robot 1 is in the die area while it places, robot 2 while it picks.
+// The loading robot is in the die area while it places a billet.
 bool robot_1_in_die(const Robot& r) {
     return r.phase == RobotPhase::inserting || r.phase == RobotPhase::releasing
         || r.phase == RobotPhase::clearing;
-}
-
-bool robot_2_in_die(const Robot& r) {
-    return r.phase == RobotPhase::reaching || r.phase == RobotPhase::gripping
-        || r.phase == RobotPhase::withdrawing;
 }
 
 RobotPhase next(RobotPhase phase) {
@@ -261,11 +257,14 @@ Continuous Plant::derivative(
     f.cavitation = cavitation_intensity(f.npsh_margin);
     f.head = pump_head(p_.pump, pump_speed, q) * surviving_head(p_.pump, available, required);
     const double weight = p_.pump.density * p_.pump.gravity;
-    const double head_loss = (p_.loop.resistance + suction) * q * std::abs(q);
+    const double inlet_loss = suction_loss(
+        suction, q, suction_reserve(p_.pump, p_.loop, y[tank_temperature])
+    );
+    const double head_loss = p_.loop.resistance * q * std::abs(q) + inlet_loss;
     d[coolant_flow] = weight * (f.head - head_loss) / p_.loop.fluid_inertia;
 
     f.suction_pressure = p_.loop.atmospheric_pressure
-        + weight * (p_.loop.suction_height - suction * q * std::abs(q));
+        + weight * (p_.loop.suction_height - inlet_loss);
     f.discharge_pressure =
         f.suction_pressure - p_.loop.atmospheric_pressure + weight * f.head;
 
@@ -358,6 +357,7 @@ Continuous Plant::derivative(
         rejected += to_air;
         motor_power += electrical.electrical_power;
         f.electrical[m] = electrical;
+        f.motor_loss[m] = electrical.winding_loss + electrical.iron_loss + friction * w;
         f.vibration[m] = vibration_components(
             parameters.vibration, w, motor.rated_speed, in.effects.unbalance[m],
             std::clamp(worn, 0.0, 1.0), machine == pump_motor ? f.cavitation : 0.0
@@ -365,13 +365,12 @@ Continuous Plant::derivative(
     }
 
     // Hydraulic oil: volume and heat.
-    const double open = std::clamp(y[oil_volume] / 1e-4, 0.0, 1.0);
     f.leakage = leakage_flow(
         oil, f.oil_pressure, y[oil_temperature], y[oil_volume], in.effects.leakage
     );
     const double delivered = state.pump_loaded
         ? oil.volumetric_efficiency * oil.displacement * std::max(hydraulic_speed, 0.0) : 0.0;
-    const double demand = in.press_demand * open;
+    const double demand = in.press_demand * outlet_opening(y[oil_volume]);
     d[oil_volume] = delivered - demand - f.leakage;
 
     // Only the pressing phase works on the billet. Closing and opening move the ram
@@ -501,6 +500,12 @@ void Plant::update_line(
 
     if (time < state.next_feed) return;
 
+    // A billet that finds no room is refused. The next one arrives an interval later.
+    const double jitter =
+        p_.feed_jitter * normal(seed, feed_stream, state.billets_fed + state.feeds_blocked + 1);
+    state.next_feed +=
+        std::max(state.controls.feed_interval + jitter, 0.2 * state.controls.feed_interval);
+
     Billet* slot = find(state, BilletPlace::none);
     const bool moving = travel > 0.02 * dt;
     if (slot && moving && last >= belt.spacing) {
@@ -509,14 +514,8 @@ void Plant::update_line(
             .number = state.billets_fed, .place = BilletPlace::infeed, .position = 0.0,
             .temperature = p_.billet.arrival_temperature, .forged = false,
         };
-        const double jitter = p_.feed_jitter * normal(seed, feed_stream, state.billets_fed);
-        state.next_feed +=
-            std::max(state.controls.feed_interval + jitter, 0.2 * state.controls.feed_interval);
-        // After a blockage, do not try to catch up on the billets that never came.
-        state.next_feed = std::max(state.next_feed, time);
     } else {
         ++state.feeds_blocked;
-        state.next_feed = time + 1.0;
     }
 }
 
@@ -588,8 +587,9 @@ void Plant::update_robots(PlantState& state, double dt) const {
             }
         } else if (robot.phase == RobotPhase::holding) {
             if (r == 0) {
+                // The press reports empty only once robot 2 has withdrawn.
                 advance_phase = state.press == PressPhase::open_empty
-                    && !find(state, BilletPlace::press) && !robot_2_in_die(state.robots[1]);
+                    && !find(state, BilletPlace::press);
             } else {
                 advance_phase = std::none_of(
                     state.billets.begin(), state.billets.end(), [&](const Billet& billet) {
@@ -671,6 +671,19 @@ double throughput_per_hour(const PlantState& state, double time) {
     const double span =
         std::max(latest - oldest, (time - oldest) * gaps / static_cast<double>(n));
     return 3600.0 * gaps / span;
+}
+
+std::size_t billets_waiting(const PlantState& state, const ConveyorParameters& belt) {
+    std::size_t waiting = 0;
+    double stop = belt.pick_position;
+    std::uint64_t number = 0;
+    while (const Billet* billet = leading(state, BilletPlace::infeed, number)) {
+        if (billet->position < stop - 1e-6) break;
+        ++waiting;
+        stop = billet->position - belt.spacing;
+        number = billet->number;
+    }
+    return waiting;
 }
 
 }  // namespace forge
