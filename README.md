@@ -54,7 +54,7 @@ forge run examples/scenarios/pump-motor-overheats.json
 
 ```mermaid
 flowchart LR
-    Engine["Engine, C++20<br/>physics, sensors, faults"] -- pybind11 --> Service["Service, Python<br/>pacing, alarms, analysis"]
+    Engine["Engine, C++20<br/>physics, sensors, faults, alarms"] -- pybind11 --> Service["Service, Python<br/>pacing, storage, analysis"]
     Service --> DB[("SQLite")]
     Service -- "WebSocket, REST" --> Web["Interface, TypeScript<br/>React, three.js"]
 ```
