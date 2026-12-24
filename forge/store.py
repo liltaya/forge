@@ -14,7 +14,7 @@ from typing import Any
 
 import sqlalchemy as sa
 
-from forge import _engine
+from forge.registry import ENGINE_VERSION, describe
 from forge.run import Samples
 
 ROLLUP_WIDTHS = (10, 60, 300)  # s
@@ -125,7 +125,11 @@ def _clean(value: float) -> float | None:
 class TelemetryStore:
     """One writer and any number of readers on one SQLite file."""
 
-    def __init__(self, path: Path) -> None:
+    def __init__(
+        self, path: Path, *, keep_raw: int = 5, keep_sessions: int = 100
+    ) -> None:
+        self._keep_raw = keep_raw
+        self._keep_sessions = keep_sessions
         path.parent.mkdir(parents=True, exist_ok=True)
         self._engine = sa.create_engine(f"sqlite:///{path}")
         sa.event.listen(self._engine, "connect", _configure_sqlite)
@@ -147,6 +151,7 @@ class TelemetryStore:
     def create_session(
         self, name: str, *, seed: int, warm: bool, parameters: dict[str, float]
     ) -> int:
+        """Add a session and drop what the limits no longer allow, or do neither."""
         with self._engine.begin() as connection:
             result = connection.execute(
                 sessions.insert().values(
@@ -155,12 +160,13 @@ class TelemetryStore:
                     seed=seed,
                     warm=warm,
                     parameters=parameters,
-                    signals=_engine.signals(),
-                    engine_version=_engine.version,
+                    signals=describe()["signals"],
+                    engine_version=ENGINE_VERSION,
                 )
             )
             key = result.inserted_primary_key
             assert key is not None
+            self._apply_retention(connection)
             return int(key[0])
 
     def append(self, session_id: int, samples: Samples) -> None:
@@ -281,35 +287,27 @@ class TelemetryStore:
         if not result.rowcount:
             raise SessionNotFoundError(session_id)
 
-    def apply_retention(
-        self, *, keep_raw: int = 5, keep_sessions: int = 100
-    ) -> tuple[int, int]:
+    def _apply_retention(self, connection: sa.Connection) -> None:
         """Drop raw readings of older sessions, then whole sessions beyond the limit.
 
-        Rollups and events outlive the raw readings. Returns how many sessions were
-        thinned and how many were deleted.
+        Rollups and events outlive the raw readings.
         """
         newest_first = sa.select(sessions.c.id).order_by(sessions.c.id.desc())
-        with self._engine.begin() as connection:
-            ids: list[int] = list(connection.scalars(newest_first))
-            expired = ids[keep_sessions:]
-            connection.execute(sessions.delete().where(sessions.c.id.in_(expired)))
-            thinned: list[int] = list(
-                connection.scalars(
-                    sa.select(sessions.c.id).where(
-                        sessions.c.id.in_(ids[keep_raw:]), sessions.c.raw_kept
-                    )
+        ids: list[int] = list(connection.scalars(newest_first))
+        connection.execute(
+            sessions.delete().where(sessions.c.id.in_(ids[self._keep_sessions :]))
+        )
+        thinned: list[int] = list(
+            connection.scalars(
+                sa.select(sessions.c.id).where(
+                    sessions.c.id.in_(ids[self._keep_raw :]), sessions.c.raw_kept
                 )
             )
-            connection.execute(
-                readings.delete().where(readings.c.session_id.in_(thinned))
-            )
-            connection.execute(
-                sessions.update()
-                .where(sessions.c.id.in_(thinned))
-                .values(raw_kept=False)
-            )
-        return len(thinned), len(expired)
+        )
+        connection.execute(readings.delete().where(readings.c.session_id.in_(thinned)))
+        connection.execute(
+            sessions.update().where(sessions.c.id.in_(thinned)).values(raw_kept=False)
+        )
 
     # ------------------------------------------------------------ reading
 

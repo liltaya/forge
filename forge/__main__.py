@@ -7,29 +7,19 @@ import json
 import os
 import sys
 from collections.abc import Sequence
-from ipaddress import ip_address
 from pathlib import Path
 
 from forge import __version__
-from forge.settings import DATABASE_VARIABLE, database_path
+from forge.settings import DATABASE_VARIABLE, database_path, is_loopback
 
 
 class CommandError(Exception):
     """Raised when a command cannot run with the given arguments."""
 
 
-def _is_loopback(host: str) -> bool:
-    if host == "localhost":
-        return True
-    try:
-        return ip_address(host).is_loopback
-    except ValueError:
-        return False
-
-
 def _serve(arguments: argparse.Namespace) -> int:
     """Run the live simulation, the API and the interface."""
-    if not _is_loopback(arguments.host):
+    if not is_loopback(arguments.host):
         # There is no authentication, so other machines must not reach it.
         raise CommandError(f"Refusing to bind to non-loopback host {arguments.host}")
 
@@ -63,7 +53,11 @@ def _run(arguments: argparse.Namespace) -> int:
             f"{arguments.scenario} is not a valid scenario: {exc}"
         ) from exc
 
-    baseline, variant, departures = compare(scenario)
+    try:
+        baseline, variant, departures = compare(scenario)
+    except ValueError as exc:
+        # Limits that only the engine knows, such as two parameters that contradict.
+        raise CommandError(f"{arguments.scenario} cannot run: {exc}") from exc
     if arguments.json:
         json.dump(
             {

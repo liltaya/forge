@@ -16,7 +16,7 @@ import numpy as np
 METER_PERIOD = 60.0  # s between stored readings
 DEMAND_INTERVALS = (60, 300, 900)  # s, every one a multiple of the meter period
 CONSUMERS = ("HPU-301", "P-401", "CV-101", "CT-401", "robots")
-HEAT_PATHS = ("billet_heat", "forming_work", "rejected_heat")
+HEAT_PATHS = ("billet_heat", "forming_work", "rejected_heat", "stored")
 JOULES_PER_KWH = 3.6e6
 
 Reading = tuple[float, dict[str, float]]
@@ -121,12 +121,16 @@ def analyse(readings: Sequence[Reading], interval: int) -> EnergyReport:
         "billet_heat": moved("billet_heat"),
         "forming_work": moved("forming_work"),
         "to_air": moved("rejected_heat"),
+        "stored": moved("stored"),
     }
-    balance["stored"] = (
+    # The stored energy comes from the temperatures, speeds and pressures of the plant
+    # and not from the flows, so what is left over is the error of the simulation.
+    balance["unaccounted"] = (
         balance["electrical"]
         + balance["billet_heat"]
         - balance["forming_work"]
         - balance["to_air"]
+        - balance["stored"]
     )
 
     return EnergyReport(

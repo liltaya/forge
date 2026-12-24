@@ -102,8 +102,8 @@ py::dict cell_view(const Simulation& simulation) {
         d["torque"] = f.electrical[m].torque;
         d["winding_temp"] = s.y[at(id, winding)];
         d["frame_temp"] = s.y[at(id, frame)];
-        d["damage"] = s.y[at(id, damage)];
-        d["loss"] = f.electrical[m].winding_loss + f.electrical[m].iron_loss;
+        d["life_used"] = life_used(s.y[at(id, damage)]);
+        d["loss"] = f.motor_loss[m];
         d["tripped"] = s.tripped[m];
         machines.append(d);
     }
@@ -161,17 +161,14 @@ py::dict cell_view(const Simulation& simulation) {
     out["pump_loaded"] = s.pump_loaded;
     out["belt_speed"] = f.belt_speed;
     out["fan_speed"] = f.fan_speed;
-    out["npsh_margin"] = f.npsh_margin;
-    out["cavitation"] = f.cavitation;
     out["parts_done"] = s.billets_done;
-    out["parts_fed"] = s.billets_fed;
     out["feeds_blocked"] = s.feeds_blocked;
     out["energy_residual"] = simulation.energy_residual();
     return out;
 }
 
-// Energy counters in joules since the run began.
-py::dict energy(const Simulation& simulation) {
+// Energy counters in joules since the run began, and the finished parts.
+py::dict meter(const Simulation& simulation) {
     const Continuous& y = simulation.state().y;
     py::dict out;
     out["CV-101"] = y[at(conveyor_motor, motor_energy)];
@@ -182,6 +179,8 @@ py::dict energy(const Simulation& simulation) {
     out["billet_heat"] = y[billet_heat];
     out["forming_work"] = y[forming_work];
     out["rejected_heat"] = y[rejected_heat];
+    out["stored"] = simulation.stored_energy();
+    out["parts"] = static_cast<double>(simulation.state().billets_done);
     return out;
 }
 
@@ -317,7 +316,7 @@ PYBIND11_MODULE(_engine, m) {
         .def("run", &Simulation::run, py::arg("seconds"), py::call_guard<py::gil_scoped_release>())
         .def_property_readonly("time", &Simulation::time)
         .def_property_readonly("energy_residual", &Simulation::energy_residual)
-        .def("energy", &energy)
+        .def("meter", &meter)
         .def("view", &cell_view)
         .def("take_samples", &take_samples)
         .def("controls", [](const Simulation& s) {

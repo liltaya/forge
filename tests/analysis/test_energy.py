@@ -5,7 +5,14 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from forge.energy import CONSUMERS, JOULES_PER_KWH, METER_PERIOD, Reading, analyse
+from forge.energy import (
+    CONSUMERS,
+    HEAT_PATHS,
+    JOULES_PER_KWH,
+    METER_PERIOD,
+    Reading,
+    analyse,
+)
 from forge.registry import SIGNAL_INDEX
 from forge.run import Array, Run
 
@@ -28,7 +35,7 @@ def metered() -> Metered:
 
 def test_total_is_the_difference_of_the_engine_counters(metered: Metered) -> None:
     run, readings, _, _ = metered
-    before, after = readings[0][1], run.energy()
+    before, (_, after) = readings[0][1], run.meter()
     report = analyse(readings, 900)
 
     expected = sum(after[name] - before[name] for name in CONSUMERS) / JOULES_PER_KWH
@@ -78,7 +85,8 @@ def test_intervals_add_up_and_the_peak_ignores_the_unfinished_one(
 
 
 def reading(t: float, joules: float, parts: float = 0.0) -> Reading:
-    counters = dict.fromkeys((*CONSUMERS, "billet_heat", "forming_work"), 0.0)
+    """All energy enters at HPU-301 and leaves to the air."""
+    counters = dict.fromkeys((*CONSUMERS, *HEAT_PATHS), 0.0)
     return t, {**counters, "HPU-301": joules, "rejected_heat": joules, "parts": parts}
 
 
@@ -125,15 +133,19 @@ def test_readings_from_another_version_are_ignored() -> None:
     assert analyse([old, old], 60).intervals == []
 
 
-def test_the_balance_closes_like_the_engine_audit(metered: Metered) -> None:
-    # What went in, minus what left, is what the machines stored. For a warm cell
-    # that is small against the throughput.
-    run, readings, _, _ = metered
+def test_the_balance_closes_and_can_fail(metered: Metered) -> None:
+    _, readings, _, _ = metered
     balance = analyse(readings, 900).balance
-    assert abs(balance["stored"]) < 0.05 * (
-        balance["electrical"] + balance["billet_heat"]
-    )
-    assert abs(run.energy_residual) < 1e-6
+    supplied = balance["electrical"] + balance["billet_heat"]
+    # A warm cell stores little of what flows through it.
+    assert abs(balance["stored"]) < 0.05 * supplied
+    assert abs(balance["unaccounted"]) < 1e-7 * supplied
+
+    # Heat that vanishes between two counters must show up.
+    end, counters = readings[-1]
+    leaky = {**counters, "rejected_heat": counters["rejected_heat"] - 3.6e6}
+    report = analyse([*readings[:-1], (end, leaky)], 900)
+    assert report.balance["unaccounted"] == pytest.approx(1.0, rel=1e-6)
 
 
 def test_too_few_readings_give_an_empty_report() -> None:

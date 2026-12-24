@@ -3,14 +3,20 @@
 from __future__ import annotations
 
 import contextlib
+import sqlite3
 import time
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from typing import cast
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
+from forge.api.main import create_app
 from forge.energy import CONSUMERS
+from forge.store import TelemetryStore
 
 STREAM = "ws://127.0.0.1:8000/api/live/stream"
 
@@ -82,6 +88,8 @@ def test_experiment_endpoint(client: TestClient) -> None:
         {"origin": "https://evil.example"},
         {"origin": "http://127.0.0.1:9999"},
         {"origin": "null"},
+        {"origin": "http://["},
+        {"host": "["},
     ],
 )
 def test_foreign_requests_are_refused(
@@ -131,6 +139,42 @@ def test_numbers_beyond_the_database_are_rejected(client: TestClient) -> None:
     assert client.get(f"/api/sessions/{2**70}").status_code == 422
     query: dict[str, str | int] = {"signals": "CELL.power", "end": 2**70}
     assert client.get("/api/sessions/1/series", params=query).status_code == 422
+
+
+def test_a_locked_database_is_reported(client: TestClient, tmp_path: Path) -> None:
+    client.post("/api/live/run", json={"running": False})
+    time.sleep(1.2)  # the last write of the live run
+    blocker = sqlite3.connect(tmp_path / "api.db", isolation_level=None)
+    blocker.execute("BEGIN IMMEDIATE")
+    try:
+        response = client.post("/api/live/reset", json={"name": "next", "warm": False})
+        assert response.status_code == 503
+        assert "locked" in response.json()["detail"]
+        assert client.get("/api/sessions").status_code == 200  # reading still works
+    finally:
+        blocker.close()
+
+
+def test_the_store_is_closed_when_the_last_write_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    closed = []
+    close = TelemetryStore.close
+
+    def refuse(*_: object) -> None:
+        raise OSError("disk full")
+
+    def record(store: TelemetryStore) -> None:
+        closed.append(store)
+        close(store)
+
+    monkeypatch.setattr(TelemetryStore, "close", record)
+    with (
+        pytest.raises(OSError),
+        TestClient(create_app(database=tmp_path / "api.db")),
+    ):
+        monkeypatch.setattr(TelemetryStore, "add_meter_readings", refuse)
+    assert len(closed) == 1
 
 
 def test_socket_closes_when_a_client_talks(client: TestClient) -> None:
@@ -191,7 +235,7 @@ def test_each_minute_is_the_difference_of_the_counters_at_its_ends(
     client.post("/api/live/run", json={"running": False})
 
     def counted() -> float:
-        energy = client.get("/api/live").json()["cell"]["energy"]
+        _, energy = cast(FastAPI, client.app).state.live._run.meter()
         return sum(energy[name] for name in CONSUMERS) / 3.6e6
 
     # The session begins 0.1 s after its opening reading, so stepping 59.9 s ends on

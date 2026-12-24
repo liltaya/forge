@@ -1,6 +1,5 @@
 #pragma once
 
-#include <algorithm>
 #include <cmath>
 #include <numbers>
 
@@ -25,19 +24,27 @@ inline double temperature_wear_factor(double temperature) {
     return temperature > 70.0 ? std::exp2((temperature - 70.0) / 15.0) : 1.0;
 }
 
-// Damage per second. Existing damage speeds up new damage by 1 + a D with a = 4.
-// Integrated from 0 to 1 that would use up the bearing after ln(1 + a) / a of the
-// rating life, so the rate is scaled by the same number to end exactly at L10.
+// Existing damage D speeds up new damage by 1 + a D.
+inline constexpr double damage_acceleration = 4.0;
+
+// Damage per second. Integrated from 0 to 1 the acceleration would use up the bearing
+// after ln(1 + a) / a of the rating life, so the rate is scaled by the same number to
+// end exactly at L10.
 inline double damage_rate(
     const BearingParameters& p, double speed, double temperature,
     double extra_load, double damage
 ) {
-    constexpr double acceleration = 4.0;
-    const double scale = std::log(1.0 + acceleration) / acceleration;
+    const double scale = std::log(1.0 + damage_acceleration) / damage_acceleration;
     const double revolutions = std::abs(speed) / (2.0 * std::numbers::pi);
     return scale * revolutions / rating_life(p.dynamic_capacity, p.load + extra_load)
         * temperature_wear_factor(temperature)
-        * (1.0 + acceleration * damage);
+        * (1.0 + damage_acceleration * damage);
+}
+
+// Share of the rating life behind a bearing with this damage, the inverse of the
+// integral above. Half the life is used up at a damage of 0.31.
+inline double life_used(double damage) {
+    return std::log(1.0 + damage_acceleration * damage) / std::log(1.0 + damage_acceleration);
 }
 
 // Friction multiplier for a worn bearing.

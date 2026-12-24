@@ -8,24 +8,13 @@
 #include <map>
 #include <string>
 
+#include "support.hpp"
+
 using namespace forge;
+using testing_support::quiet_parameters;
+using testing_support::signal_index;
 
 namespace {
-
-std::size_t signal_index(std::string_view id) {
-    const auto table = signal_table();
-    for (std::size_t i = 0; i < table.size(); ++i) {
-        if (table[i].id == id) return i;
-    }
-    throw std::runtime_error("no such signal: " + std::string(id));
-}
-
-PlantParameters quiet_parameters() {
-    PlantParameters p = default_parameters();
-    p.ambient_swing = 0.0;
-    p.feed_jitter = 0.0;
-    return p;
-}
 
 int billets_in_cell(const PlantState& state) {
     return static_cast<int>(std::count_if(
@@ -242,6 +231,59 @@ TEST(PlantTest, FanPowerFollowsTheCubeLaw) {
     EXPECT_NEAR(f.fan_power, 750.0 * std::pow(f.fan_speed, 3.0), 1e-9);
 }
 
+TEST(PlantTest, FanFollowsTheTankTemperature) {
+    const Plant plant(quiet_parameters());
+    PlantState state = plant.initial_state(1);
+    // 24 to 34 C, but never below a fifth of full speed.
+    for (const auto& [temperature, expected] :
+         {std::pair{15.0, 0.2}, {25.0, 0.2}, {29.0, 0.5}, {33.0, 0.9}, {50.0, 1.0}}) {
+        state.y[tank_temperature] = temperature;
+        EXPECT_NEAR(plant.flows(state, 0.0, 1).fan_speed, expected, 1e-12) << temperature;
+    }
+}
+
+TEST(PlantTest, AStoppedCellCoolsTowardsTheHall) {
+    const Plant plant(quiet_parameters());
+    PlantState state = plant.initial_state(1);
+    state.controls = {0.0, 0.0, 600.0, false};
+    state.next_feed = 1e9;
+    state.y[oil_volume] = 0.0;  // an empty accumulator neither leaks nor heats the oil
+    state.y[tank_temperature] = 40.0;
+    state.y[oil_temperature] = 60.0;
+    state.y[die_temperature] = 200.0;
+    for (int i = 0; i < 720000; ++i) plant.step(state, 0.005, Method::rk4, 1);
+
+    // One hour, with the time constant C / G of each body, towards 22 C.
+    const auto after_an_hour = [](double start, double loss, double capacity) {
+        return 22.0 + (start - 22.0) * std::exp(-3600.0 * loss / capacity);
+    };
+    EXPECT_NEAR(state.y[tank_temperature], after_an_hour(40.0, 12.0, 250.0 * 4180.0), 0.01);
+    EXPECT_NEAR(state.y[oil_temperature], after_an_hour(60.0, 10.0, 230.0e3), 0.01);
+    EXPECT_NEAR(state.y[die_temperature], after_an_hour(200.0, 4.0, 55.0e3), 0.01);
+}
+
+TEST(PlantTest, AForgedBilletKeepsTheFormingWork) {
+    Simulation simulation(quiet_parameters(), {});
+    simulation.run(300.0);
+    while (simulation.state().press != PressPhase::closing) simulation.run(0.002);
+    while (simulation.state().press != PressPhase::pressing) simulation.run(0.002);
+    const auto in_press = [&] {
+        for (const Billet& b : simulation.state().billets) {
+            if (b.place == BilletPlace::press) return b.temperature;
+        }
+        throw std::runtime_error("the press is empty");
+    };
+    const double before = in_press();
+    const Continuous start = simulation.state().y;
+    while (simulation.state().press != PressPhase::dwell) simulation.run(0.002);
+    const double work = simulation.state().y[forming_work] - start[forming_work];
+    const double to_die = simulation.state().y[billet_heat] - start[billet_heat];
+    // 55 % of 1.6 L at 160 to 200 bar is 14 to 18 kJ, or 9 to 11 K in 1.6 kg.
+    EXPECT_GT(work / 1600.0, 8.0);
+    EXPECT_LT(work / 1600.0, 11.5);
+    EXPECT_NEAR(in_press() - before, (work - to_die) / 1600.0, 1e-6);
+}
+
 TEST(PlantTest, ForgingWorkHappensOnlyInThePressingPhase) {
     PlantParameters p = quiet_parameters();
     Simulation simulation(p, {});
@@ -313,6 +355,122 @@ TEST(PlantTest, HealthyCellRunsWithoutWarnings) {
             ASSERT_FALSE(s.measured[i] < table[i].low_warning) << table[i].id;
         }
     }
+}
+
+TEST(PlantTest, BeltForceIsFrictionUnderTheBeltAndItsBillets) {
+    Simulation simulation(quiet_parameters(), {});
+    simulation.run(300.0);
+    const PlantState& s = simulation.state();
+    const auto on_belt = std::count_if(s.billets.begin(), s.billets.end(), [](const Billet& b) {
+        return b.place == BilletPlace::infeed || b.place == BilletPlace::outfeed;
+    });
+    ASSERT_GT(on_belt, 1);
+    // 220 kg of belt and 1.6 kg per billet at a friction of 0.35, plus 150 N in the bearings.
+    const double expected = 0.35 * 9.81 * (220.0 + 1.6 * static_cast<double>(on_belt)) + 150.0;
+    EXPECT_NEAR(simulation.flows().belt_force, expected, 1e-6);
+}
+
+TEST(PlantTest, BilletsCoolExponentiallyOnTheBelt) {
+    Simulation simulation(quiet_parameters(), {});
+    simulation.run(6.1);  // the first billet arrives after 6 s
+    ASSERT_EQ(simulation.state().billets_fed, 1u);
+    const double start = simulation.state().billets[0].temperature;
+    simulation.run(10.0);
+    const Billet& billet = simulation.state().billets[0];
+    ASSERT_EQ(billet.place, BilletPlace::infeed);
+    // 0.9 W/K from 1.6 kg of steel give a time constant of 1778 s towards 22 C.
+    EXPECT_NEAR(billet.temperature, 22.0 + (start - 22.0) * std::exp(-10.0 / (1600.0 / 0.9)), 1e-6);
+    EXPECT_LT(billet.temperature, start - 2.0);
+}
+
+TEST(PlantTest, BlockedCoolingActsOnTheWaterJacketToo) {
+    Simulation simulation(quiet_parameters(), {});
+    simulation.run(3600.0);
+    const double healthy = simulation.flows().jacket_heat;
+    simulation.inject({FaultKind::motor_cooling_blocked, hydraulic_motor, 1.0, 3600.0, 0.0});
+    // Same temperatures, a tenth of the conductance. The water hardly warms up in the
+    // jacket, so the heat falls almost in proportion.
+    EXPECT_NEAR(simulation.flows().jacket_heat / healthy, 0.1, 0.002);
+}
+
+TEST(PlantTest, SuddenBlockageCannotPullThePressureBelowVapour) {
+    Simulation simulation(quiet_parameters(), {});
+    simulation.run(600.0);
+    simulation.inject({FaultKind::suction_blockage, 0, 1.0, 600.0, 0.0});
+    const double vapour = water_vapour_pressure(simulation.state().y[tank_temperature]);
+    double lowest = 1e9;
+    for (int i = 0; i < 2500; ++i) {
+        simulation.run(0.002);
+        lowest = std::min(lowest, simulation.flows().suction_pressure);
+    }
+    // The water column separates for a moment, so the limit is reached but not passed.
+    EXPECT_NEAR(lowest, vapour, 20.0);
+    EXPECT_LT(std::abs(simulation.energy_residual()), 1e-6);
+}
+
+TEST(PlantTest, MotorLossIsWhatTheShaftDoesNotReceive) {
+    Simulation simulation(quiet_parameters(), {});
+    simulation.run(1800.0);
+    const Flows f = simulation.flows();
+    // The coolant pump runs at constant load, so nothing goes into the rotor's speed.
+    const double shaft =
+        f.load_torque[pump_motor] * simulation.state().y[at(pump_motor, speed)];
+    const double expected = f.electrical[pump_motor].electrical_power - shaft;
+    EXPECT_NEAR(f.motor_loss[pump_motor], expected, 1e-3 * expected);
+}
+
+TEST(PlantTest, RefusedBilletsAreCountedOnce) {
+    Simulation simulation(quiet_parameters(), {});
+    simulation.run(300.0);
+    ASSERT_EQ(simulation.state().feeds_blocked, 0u);
+    Controls stopped;
+    stopped.conveyor_speed = 0.0;
+    simulation.set_controls(stopped);
+    simulation.run(10.0);  // the belt runs down
+    const std::uint64_t before = simulation.state().feeds_blocked;
+    simulation.run(600.0);
+    EXPECT_EQ(simulation.state().feeds_blocked - before, 60u);  // one every ten seconds
+}
+
+TEST(PlantTest, OnlyStandingBilletsAreWaiting) {
+    const Plant plant(quiet_parameters());
+    const ConveyorParameters& belt = plant.parameters().conveyor;
+    PlantState state = plant.initial_state(1);
+    EXPECT_EQ(billets_waiting(state, belt), 0u);
+    const auto put = [&](std::size_t slot, std::uint64_t number, double position) {
+        state.billets[slot] = {
+            .number = number, .place = BilletPlace::infeed, .position = position,
+            .temperature = 430.0, .forged = false,
+        };
+    };
+    put(3, 1, belt.pick_position);
+    put(0, 2, belt.pick_position - belt.spacing);
+    put(5, 3, 1.0);  // still moving
+    EXPECT_EQ(billets_waiting(state, belt), 2u);
+    put(3, 1, belt.pick_position - 0.1);  // nobody has reached the stop
+    EXPECT_EQ(billets_waiting(state, belt), 0u);
+}
+
+TEST(PlantTest, UnbalanceShortensBearingLifeAsTheRatingLifeSays) {
+    PlantParameters p = quiet_parameters();
+    p.ageing = 1000.0;  // keeps the numbers away from rounding, the damage stays small
+    Simulation simulation(p, {});
+    simulation.inject({FaultKind::rotor_unbalance, hydraulic_motor, 1.0, 0.0, 0.0});
+    simulation.run(60.0);
+    const PlantState before = simulation.state();
+    simulation.run(60.0);
+    const PlantState& after = simulation.state();
+    ASSERT_LT(after.y[at(hydraulic_motor, frame)], 70.0);  // no temperature factor
+
+    // 25 times 4.7e-4 kg m at the shaft speed adds to the 3740 N radial load.
+    const double w = after.y[at(hydraulic_motor, speed)];
+    const double load = 3740.0 + 25.0 * 4.7e-4 * w * w;
+    const double life = 1e6 * std::pow(55.0e3 / load, 3.0);  // ISO 281, revolutions
+    const double revolutions = 60.0 * w / 6.283185307;
+    const double expected = 1000.0 * std::log(5.0) / 4.0 * revolutions / life;
+    const double damage_added =
+        after.y[at(hydraulic_motor, damage)] - before.y[at(hydraulic_motor, damage)];
+    EXPECT_NEAR(damage_added, expected, 0.02 * expected);
 }
 
 // ---------------------------------------------------------------- numerics

@@ -10,6 +10,7 @@ import numpy as np
 
 from forge.actions import InjectFault, Scenario
 from forge.alarms import AlarmEvent, AlarmMonitor
+from forge.energy import CONSUMERS, JOULES_PER_KWH
 from forge.registry import SIGNAL_INDEX, SIGNALS
 from forge.run import STEP, Array, Run, Samples
 
@@ -42,8 +43,7 @@ class Departure:
 def run_scenario(scenario: Scenario, *, include_faults: bool = True) -> Result:
     """Run to the end and record once per second."""
     run = Run(scenario.parameters, seed=scenario.seed, warm=scenario.warm)
-    before = run.energy()
-    parts_before = run.view()["parts_done"]
+    _, before = run.meter()
 
     pieces: list[Samples] = []
     timeline = sorted(scenario.actions, key=lambda step: step.at)
@@ -65,14 +65,15 @@ def run_scenario(scenario: Scenario, *, include_faults: bool = True) -> Result:
     for time, row in zip(samples.time, samples.measured, strict=True):
         alarms.extend(monitor.update(float(time), row))
 
-    after = run.energy()
-    parts = run.view()["parts_done"] - parts_before
-    machines = ("CV-101", "HPU-301", "P-401", "CT-401", "robots")
-    electrical = {name: (after[name] - before[name]) / 3.6e6 for name in machines}
+    _, after = run.meter()
+    parts = after["parts"] - before["parts"]
+    electrical = {
+        name: (after[name] - before[name]) / JOULES_PER_KWH for name in CONSUMERS
+    }
     total = sum(electrical.values())
     power = samples.actual[:, SIGNAL_INDEX["CELL.power"]]
     summary = {
-        "parts": float(parts),
+        "parts": parts,
         "energy_kwh": total,
         "energy_per_part_wh": 1000 * total / parts if parts else 0.0,
         "peak_power_kw": float(np.max(power)),

@@ -33,7 +33,6 @@ public:
 
     const Plant& plant() const { return plant_; }
     const PlantState& state() const { return run_.state; }
-    const RunOptions& options() const { return options_; }
     Flows flows() const;
 
     void set_controls(const Controls& controls);
@@ -45,12 +44,15 @@ public:
     // Samples taken since the last call.
     std::vector<Sample> take_samples();
 
+    // Energy in the plant beyond what it held at the start, J.
+    double stored_energy() const;
+
     // Relative error of the energy balance since the start.
     double energy_residual() const;
 
     std::vector<double> waveform(MachineId machine, double sample_rate, std::size_t count) const;
 
-    // Only valid for the same build of the engine; the header is checked.
+    // Only valid for the same engine build, step and parameters, which are checked.
     std::string snapshot() const;
     void restore(const std::string& bytes);
 

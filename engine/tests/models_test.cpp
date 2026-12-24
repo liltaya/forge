@@ -242,6 +242,8 @@ TEST(BearingTest, DamageReachesOneAfterTheRatingLife) {
         worn = integrate_step(Method::rk4, worn, life / n, [&](const Vector<1>& d) {
             return Vector<1>{damage_rate(b, speed, 40.0, 0.0, d[0])};
         });
+        // Damage accelerates, so it lags behind the share of the life that is used.
+        ASSERT_NEAR(life_used(worn[0]), (i + 1.0) / n, 1e-9);
     }
     EXPECT_NEAR(worn[0], 1.0, 1e-9);
 }

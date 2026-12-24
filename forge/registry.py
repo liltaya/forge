@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
 
 from forge import _engine
 
@@ -22,6 +23,8 @@ class Signal:
     drift_span: float
     physical: bool
 
+
+ENGINE_VERSION = _engine.version
 
 SIGNALS = tuple(Signal(**row) for row in _engine.signals())
 SIGNAL_INDEX = {signal.id: index for index, signal in enumerate(SIGNALS)}
@@ -46,3 +49,19 @@ COUPLINGS = (
     ("CT-401", "T-401", "coolant"),
     ("T-401", "P-401", "coolant"),
 )
+
+
+def describe() -> dict[str, Any]:
+    """Every table in plain types, as the interface reads it."""
+    return {
+        "engine": ENGINE_VERSION,
+        "signals": _engine.signals(),
+        "equipment": _engine.equipment(),
+        "machines": _engine.machines(),
+        "faults": _engine.faults(),
+        "parameters": _engine.parameters(),
+        "couplings": [
+            {"source": source, "target": target, "medium": medium}
+            for source, target, medium in COUPLINGS
+        ],
+    }

@@ -62,14 +62,28 @@ inline double water_vapour_pressure(double temperature) {
         * std::pow(10.0, 8.07131 - 1730.63 / (233.426 + temperature));
 }
 
+// Head between the free surface of the tank and boiling at the pump inlet.
+inline double suction_reserve(
+    const PumpParameters& p, const LoopParameters& loop, double temperature
+) {
+    return (loop.atmospheric_pressure - water_vapour_pressure(temperature))
+            / (p.density * p.gravity)
+        + loop.suction_height;
+}
+
+// Head lost in the suction pipe. When a blockage closes faster than the water behind it
+// can stop, the column would be pulled below its vapour pressure. It separates instead,
+// so the loss ends where the reserve does.
+inline double suction_loss(double suction_resistance, double flow, double reserve) {
+    return std::min(suction_resistance * flow * std::abs(flow), std::max(reserve, 0.0));
+}
+
 inline double npsh_available(
     const PumpParameters& p, const LoopParameters& loop,
     double suction_resistance, double flow, double temperature
 ) {
-    return (loop.atmospheric_pressure - water_vapour_pressure(temperature))
-            / (p.density * p.gravity)
-        + loop.suction_height
-        - suction_resistance * flow * flow;
+    const double reserve = suction_reserve(p, loop, temperature);
+    return reserve - suction_loss(suction_resistance, flow, reserve);
 }
 
 inline double npsh_required(const PumpParameters& p, double speed, double flow) {
