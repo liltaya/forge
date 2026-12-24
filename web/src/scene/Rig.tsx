@@ -4,7 +4,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { useView } from '../view';
-import { HOME, ISO, POSITION, SIZE, VIEWPOINT } from './layout';
+import { FOG, HOME, ISO, POSITION, SIZE, VIEWPOINT, standBack } from './layout';
 import type { EquipmentId } from './layout';
 
 const EYE = 1.68;       // m
@@ -18,6 +18,8 @@ export function Rig() {
   // instance and not a ref.
   const controls = useThree((state) => state.controls) as unknown as CameraControlsImpl | null;
   const placed = useRef<CameraControlsImpl | null>(null);
+  const get = useThree((state) => state.get);
+  const scene = useThree((state) => state.scene);
 
   useEffect(() => {
     const c = controls;
@@ -29,16 +31,21 @@ export function Rig() {
       void c.setLookAt(...ISO.position, ...ISO.target, false);
       return;
     }
+    const { width, height } = get().size;
+    const k = standBack(width, height);
+    if (scene.fog instanceof THREE.Fog) Object.assign(scene.fog, { near: FOG[0] * k, far: FOG[1] * k });
     if (selected && selected in POSITION) {
       const id = selected as EquipmentId;
       const [x, y, z] = POSITION[id];
       const [dx, dy, dz] = VIEWPOINT[id];
       const aim = SIZE[id].height * 0.5;
-      void c.setLookAt(x + dx, y + dy, z + dz, x, y + aim, z, smooth);
+      void c.setLookAt(x + dx * k, y + dy * k, z + dz * k, x, y + aim, z, smooth);
     } else {
-      void c.setLookAt(...HOME.position, ...HOME.target, smooth);
+      const [ex, ey, ez] = HOME.position;
+      const [tx, ty, tz] = HOME.target;
+      void c.setLookAt(tx + (ex - tx) * k, ty + (ey - ty) * k, tz + (ez - tz) * k, tx, ty, tz, smooth);
     }
-  }, [controls, mode, selected, recentre]);
+  }, [controls, get, scene, mode, selected, recentre]);
 
   return (
     <>
@@ -47,7 +54,7 @@ export function Rig() {
       {mode === 'walk' ? <Walk /> : (
         <CameraControls
           key={mode} makeDefault
-          minDistance={1.2} maxDistance={26} maxPolarAngle={Math.PI / 2 - 0.03}
+          minDistance={1.2} maxDistance={34} maxPolarAngle={Math.PI / 2 - 0.03}
           smoothTime={0.35} dollySpeed={0.6}
         />
       )}

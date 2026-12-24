@@ -1,5 +1,5 @@
+import { api } from '@backend';
 import { useEffect, useMemo, useState } from 'react';
-import { api } from '../api';
 import { Chart } from '../components/Chart';
 import { StatusMark, Tag } from '../components/Tag';
 import { useAction } from '../components/useAction';

@@ -1,5 +1,5 @@
+import { api } from '@backend';
 import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
-import { api } from '../api';
 import { Boundary } from '../components/Boundary';
 import { Chart, SERIES_COLORS } from '../components/Chart';
 import { Faults } from '../components/Faults';

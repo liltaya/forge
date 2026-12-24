@@ -11,7 +11,7 @@ import { Conveyor } from './Conveyor';
 import { Cooler } from './Cooler';
 import { Effects } from './Effects';
 import { HydraulicUnit } from './HydraulicUnit';
-import { POSITION } from './layout';
+import { FOG, POSITION } from './layout';
 import type { EquipmentId } from './layout';
 import { Lights } from './Lights';
 import { EnergyColumns, EquipmentTags, SelectionFrame, SensorMarks } from './Marks';
@@ -70,7 +70,7 @@ export default function Cell() {
         role="group" aria-label="3D view of the forging cell"
       >
         <color attach="background" args={['#0e1012']} />
-        {camera !== 'isometric' && <fog attach="fog" args={['#0e1012', 17, 40]} />}
+        {camera !== 'isometric' && <fog attach="fog" args={['#0e1012', ...FOG]} />}
         <Rig />
         <Lights />
         <MaterialMode />

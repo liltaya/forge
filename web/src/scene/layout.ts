@@ -42,5 +42,11 @@ export const VIEWPOINT: Record<EquipmentId, Vec> = {
   'T-401': [0.6, 2.1, 3.0],
 };
 
+/** How much further back a camera must stand when the view is narrower than 16:9. */
+export const standBack = (width: number, height: number) => Math.max(1, (16 * height) / (9 * width));
+
+/** Where the hall starts to darken and where it is black, seen from HOME. */
+export const FOG = [17, 40] as const; // m
+
 export const HOME = { position: [13.0, 6.3, 10.5] as Vec, target: [5.95, 1.0, -1.85] as Vec };
 export const ISO = { position: [25.1, 21.2, 17.6] as Vec, target: [4.75, 1.25, -2.75] as Vec };

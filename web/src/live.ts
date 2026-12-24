@@ -1,8 +1,7 @@
-// Connection to the running simulation. The socket carries the newest state; events
-// and history that a dropped frame or a lost connection skipped come from the
-// database.
+// Live state of the running simulation. The stream carries the newest frame; events and
+// history that a dropped frame or a lost connection skipped are fetched.
+import { api } from '@backend';
 import { create } from 'zustand';
-import { api } from './api';
 import type { Frame, LiveEvent, Registry, Signal } from './types';
 
 type Status = 'connecting' | 'open' | 'lost';
@@ -116,7 +115,7 @@ async function loadHistory(frame: Frame): Promise<void> {
 }
 
 export function connect(): () => void {
-  let socket: WebSocket | null = null;
+  let stop: (() => void) | null = null;
   let timer = 0;
   let delay = 500;
   let closed = false;
@@ -134,15 +133,15 @@ export function connect(): () => void {
       return;
     }
     if (closed) return;
-    const scheme = location.protocol === 'https:' ? 'wss' : 'ws';
-    socket = new WebSocket(`${scheme}://${location.host}/api/live/stream`);
-    socket.onmessage = (message) => {
-      delay = 500;
-      const resumed = get().status === 'lost';
-      if (get().status !== 'open') set({ status: 'open' });
-      receive(JSON.parse(message.data as string) as Frame, performance.now(), resumed);
-    };
-    socket.onclose = retry;
+    stop = api.stream({
+      frame: (frame) => {
+        delay = 500;
+        const resumed = get().status === 'lost';
+        if (get().status !== 'open') set({ status: 'open' });
+        receive(frame, performance.now(), resumed);
+      },
+      closed: retry,
+    });
   };
 
   const retry = () => {
@@ -157,7 +156,7 @@ export function connect(): () => void {
   return () => {
     closed = true;
     window.clearTimeout(timer);
-    socket?.close();
+    stop?.();
   };
 }
 

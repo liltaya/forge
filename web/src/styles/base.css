@@ -231,6 +231,7 @@ input[type="range"]::-moz-range-thumb { width: 8px; height: 16px; border: 0; bor
 .topbar-state { display: flex; gap: 14px; align-items: baseline; margin-left: auto; white-space: nowrap; }
 .topbar-clock { color: var(--ink); font-size: 15px; font-weight: 600; min-width: 4.2em; text-align: right; }
 .topbar-lost { color: var(--amber); }
+.topbar-notice { color: var(--mute); white-space: nowrap; }
 .transport { display: flex; gap: 6px; }
 
 .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; }

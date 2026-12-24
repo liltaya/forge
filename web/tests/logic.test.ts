@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { amplitudeSpectrum } from '../src/backend/spectrum';
 import { EXAMPLE_TARIFF, cost, parseTariff, ticks, timeTicks } from '../src/energy';
 import { clock, reading } from '../src/format';
 import { receive, useLive } from '../src/live';
@@ -162,6 +163,36 @@ describe('press', () => {
     expect(shown({ billets: loaded, robots: [{ phase: 'clearing' }] as CellView['robots'] })).toBe('being loaded');
     expect(shown({ billets: loaded })).toBe('waiting for pressure');
     expect(shown({ billets: loaded, press_hold: true })).toBe('held, too hot');
+  });
+});
+
+describe('spectrum of the browser demo', () => {
+  const rate = 12800;
+  const n = 8192;
+  const wave = (f: (t: number) => number) => Float64Array.from({ length: n }, (_, i) => f(i / rate));
+
+  it('reads a sine as its RMS value on the right line', () => {
+    const line = 40;
+    const frequency = (line * rate) / n;
+    const { amplitude, frequency: axis } = amplitudeSpectrum(
+      wave((t) => 5 + 3 * Math.sin(2 * Math.PI * frequency * t)), rate,
+    );
+    expect(axis[line]).toBeCloseTo(frequency, 9);
+    expect(amplitude[line]).toBeCloseTo(3 / Math.SQRT2, 9);
+    expect(amplitude[0]).toBeLessThan(1e-9);
+    expect(amplitude.indexOf(Math.max(...amplitude))).toBe(line);
+  });
+
+  it('keeps the total power, with the factor 1.5 of the Hann window', () => {
+    const { amplitude } = amplitudeSpectrum(
+      wave((t) => Math.sin(2 * Math.PI * 101.3 * t) + 0.5 * Math.sin(2 * Math.PI * 977.7 * t)), rate,
+    );
+    const power = amplitude.reduce((sum, a) => sum + a * a, 0) / 1.5;
+    expect(power).toBeCloseTo(0.5 + 0.125, 3);
+  });
+
+  it('refuses lengths the transform cannot handle', () => {
+    expect(() => amplitudeSpectrum(new Float64Array(1000), rate)).toThrow('power of two');
   });
 });
 

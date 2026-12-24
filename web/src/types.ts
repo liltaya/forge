@@ -52,7 +52,6 @@ export interface Registry {
   faults: FaultType[];
   parameters: Parameter[];
   couplings: { source: string; target: string; medium: string }[];
-  max_speed: number;
 }
 
 interface MachineView {
