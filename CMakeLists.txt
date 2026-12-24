@@ -21,8 +21,13 @@ option(FORGE_PYTHON "Build the Python module" OFF)
 
 include(CTest)
 
+if(EMSCRIPTEN)
+    add_compile_options(-fwasm-exceptions)
+    add_link_options(-fwasm-exceptions -sALLOW_MEMORY_GROWTH -sSTACK_SIZE=1MB)
+endif()
+
 add_subdirectory(engine)
 
-if(FORGE_PYTHON)
+if(FORGE_PYTHON OR EMSCRIPTEN)
     add_subdirectory(bindings)
 endif()
