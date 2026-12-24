@@ -30,3 +30,7 @@
   minutes, because billets leave the belt in a burst.
 - Motors have no electronic overload trip.
 - Below 5 % of nominal flow the cooler outlet temperature is not meaningful.
+- A warm start always runs for two hours. The default cell is then within 1.2 K of its
+  settled temperatures, but one with much more coolant or a badly cooled belt motor is
+  not, and its first readings still drift.
+- Dependencies have lower bounds only, so a new release can break a build that worked.

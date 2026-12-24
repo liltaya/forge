@@ -81,7 +81,14 @@ is optimistic below about 20 % speed. Speed is limited to rated frequency, becau
 above it a real drive runs out of voltage. Drive losses are not modelled, and neither
 is an electronic overload trip: a jammed belt motor runs at 1.7 times rated current
 for over ten minutes here, where a real drive would stop it much sooner. Real
-windings have hot spots above the average that this model reports.
+windings have hot spots above the average that this model reports. A motor that ramps
+down returns energy, about 200 J per stop for M-301, and its meter credits it. A real
+drive without a brake chopper would turn it into heat.
+
+The drive frequency changes at the start of a step and stays constant within it, while
+readings are taken at the end. During a ramp the sampled power is therefore too high, by
+up to 150 W for M-301 at the 2 ms step. The energy meters integrate over the step and
+are not affected.
 
 ## Coolant pump and loop
 
@@ -103,8 +110,9 @@ NPSH_r = c_0 n^2 + c_1 \frac{Q^3}{n}$$
 
 $p_v$ is the Antoine equation for water. A smooth intensity runs from 0 at a margin
 of 0.5 m to 1 at -1.5 m. It removes up to 35 % of the head and adds broadband
-vibration. Below one metre of available suction head the flow chokes, since the
-suction pressure cannot fall under the vapour pressure.
+vibration. Below one metre of available suction head the flow chokes. If a blockage
+closes faster than the water can stop, the column separates: the loss in the suction
+pipe ends where the pressure at the inlet reaches $p_v$.
 
 **The pump is a real one.** The curves are fitted to a Pedrollo CP 160B, a 1.5 kW
 end-suction pump, at 60 Hz and 3450 1/min (Pedrollo, General Catalogue 60 Hz, pages
@@ -153,7 +161,8 @@ temperature between 24 and 34 °C.
 
 **Assumptions and limits.** The exchangers react instantly; only the tank, oil, die
 and motor frames store heat. The split between branches is fixed, although in a real
-loop it would shift with their resistances. A dry cooler is closer to cross-flow,
+loop it would shift with their resistances. Temperature rises along the loop are
+divided by at least 5 % of the nominal flow, so they stay finite in a stopped loop. A dry cooler is closer to cross-flow,
 which would give a few per cent less heat at the same conductance. The reported
 outlet temperature means little when the flow has almost stopped.
 
@@ -173,7 +182,9 @@ Everything the pump shaft delivers that is not stored in the gas or used for for
 heats the oil. Of the hydraulic work in the pressing phase 55 % counts as forming work
 and stays in the billet as heat, about 10 K. Closing and opening move the ram through
 air. The return flow of the pump carries the oil through its cooler, so the cooler
-stops working when the motor stops.
+stops working when the motor stops. Near standstill the pump torque fades with
+$\tanh(\omega / 4)$, for the same reason as on the belt, and the bladder closes the
+outlet over the last 0.1 L of oil.
 
 **Assumptions and limits.** Pressures are absolute and used as pressure differences,
 an error of 1 bar in 180. The gas is polytropic with a fixed exponent of 1.2 and
@@ -186,7 +197,12 @@ $$F = \left[\mu (m_{belt} + m_{billets}) g + F_0 + F_{jam}\right]
 T = \frac{F r}{N \eta_g}$$
 
 The hyperbolic tangent replaces the jump of Coulomb friction at zero speed, which an
-explicit integrator cannot follow. The reflected inertia uses the empty belt.
+explicit integrator cannot follow. The reflected inertia is that of the default belt
+without billets, whatever `conveyor.belt_mass` is set to.
+
+A billet arrives every feed interval. If the start of the belt is occupied or the belt
+stands still, that billet is refused and counted, and the next one comes an interval
+later.
 
 **Assumptions and limits.** No belt stretch, no slip on the drum, no static friction
 peak. Billets queue at the pick stop and behind each other without pushing.
@@ -221,7 +237,11 @@ $$L_{10} = 10^6 \left(\frac{C}{P}\right)^3 \text{revolutions}, \qquad
 
 The temperature factor is the usual rule for grease life. The last factor makes
 damage accelerate; its value 4 is a guess, and $\ln 5 / 4$ in front makes a cool
-bearing reach $D = 1$ exactly at $L_{10}$. `ageing` multiplies this rate, because
+bearing reach $D = 1$ exactly at $L_{10}$. The share of the rating life that is behind a
+bearing is therefore $\ln(1 + 4D)/\ln 5$, which is what the interface shows. $P$ is the
+radial load plus the rotating force of the unbalance $U\omega^2$; at full severity that
+fault shortens the life of the M-301 bearing by a quarter. A worn bearing also has
+$1 + 8D^2$ times the friction. `ageing` multiplies this rate, because
 the lives are 25,000 to 30,000 hours and nobody will watch that long.
 
 Vibration velocity is the root of the sum of squares of four sources:
@@ -274,6 +294,7 @@ Each flow of energy is integrated together with the state. At any time
 $$E_{electrical} + Q_{billets} - W_{forming} - Q_{ambient} = \Delta E_{stored}$$
 
 must hold, where stored energy covers rotors, the moving water, the gas, and the
-heat in windings, frames, oil, die and tank. The interface shows the difference as
-a fraction of the energy that went in. A correct sum does not prove that a model is
+heat in windings, frames, oil, die and tank. It is computed from the state and not from
+the flows, so the sum can fail. The overview shows the difference as a fraction of the
+energy that went in, and the energy screen lists it as not accounted for. A correct sum does not prove that a model is
 right, only that nothing is created, lost or counted twice.

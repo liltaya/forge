@@ -12,14 +12,18 @@ Linux, GCC 13 and Python 3.13.
 
 | Suite | Command | Result |
 |---|---|---|
-| Engine, GCC 13 | `ctest --test-dir build/dev` | 76 of 76 |
-| Engine, Clang 18 | the same with `-DCMAKE_CXX_COMPILER=clang++` | 76 of 76 |
-| Engine under ASan and UBSan | `-DENABLE_SANITIZERS=ON` | 76 of 76, no reports |
-| Service | `pytest` | 110 of 110 |
-| Interface logic | `npm test` in `web` | 16 of 16 |
+| Engine, GCC 13 | `ctest --test-dir build/dev` | 99 of 99 |
+| Engine, Clang 18 | the same with `-DCMAKE_CXX_COMPILER=clang++` | 99 of 99 |
+| Engine under ASan and UBSan | `-DENABLE_SANITIZERS=ON` | 99 of 99, no reports |
+| Service | `pytest` | 135 of 135 |
+| Interface logic | `npm test` in `web` | 19 of 19 |
 | Browser, with axe on five screens | `npm run e2e` in `web` | 12 of 12 |
 
 CI runs all of them on Ubuntu, and the engine and service suites on macOS as well.
+
+Coverage is 97 % of lines and 81 % of branches in the engine and 97 % of lines and
+branches combined in the service. The section on mutation checks shows how little that
+number says by itself.
 
 ## Reference cases
 
@@ -109,10 +113,24 @@ and the suites were run against each.
 
 31 of 32 in all, seven of them only because the check showed that a test was missing.
 
+These errors were picked by whoever had just written or read the code. An audit then aimed
+15 more at places that looked untested, and the engine suite missed 12 of them: the trip
+temperature, both press interlocks and the 140 bar check could be removed, sensors could
+be four times too noisy, billets did not have to cool. Line coverage was 97 % at the time.
+The missing tests now exist, most of them one step from a prepared state.
+
+| Aimed at gaps | Errors | Found before | Found now |
+|---|---|---|---|
+| Engine, chosen by the audit | 15 | 3 | 15 |
+| Engine, chosen while writing those tests | 11 | not run | 11 |
+| Engine, each undoing a fix from the audit | 6 | | 6 |
+| Service, chosen by the audit | 14 | 0 of the 2 tried | 14 |
+| Service, each undoing a fix from the audit | 4 | | 4 |
+
 ## Defects found in review
 
-Reviews of the finished code found defects that every test had missed. Each has a test
-now unless noted.
+Reviews and an audit of the finished code found defects that every test had missed. Each
+has a test now unless noted.
 
 | Finding | Consequence | Fix |
 |---|---|---|
@@ -131,6 +149,20 @@ now unless noted.
 | Stopping after a failed start raised a second error | database left open | guarded |
 | A stored reading without a counter would fail the report | old sessions unreadable after a change of counters | such readings are ignored |
 | A failed request left the previous session's numbers on screen | wrong numbers next to an error | cleared; not tested in a browser |
+| A pause after a storage failure was never sent | a frozen cell shown as running | sent with the reason |
+| "Stored" energy was calculated from the other flows | the balance on screen could not fail | read from the state, with the remainder shown |
+| Bearing damage was labelled as life used | 32 % shown at half the rating life | converted |
+| A refused billet was counted again every second | 595 refused in ten minutes instead of 60 | once per billet |
+| Moving billets counted as waiting | 1.5 waiting in a healthy cell instead of 0.1 | standing billets only |
+| Motor loss now and rated differed by the friction | up to 12 % between two columns of one table | both include it |
+| An instant blockage pulled the suction pressure to -72 kPa | the earlier fix only covered slow blockages | the water column separates |
+| A snapshot fitted into a plant with other parameters | wrong energy balance after a restore | refused by a hash of the parameters |
+| A reset that failed halfway left an empty session | raw data of real sessions expired too early | one transaction |
+| A full session still accepted steps | more than 24 hours in one session | refused |
+| A locked database gave a bare server error, and one at shutdown left the store open | no hint for the user | reported as such, always closed |
+| A scenario with contradicting parameters ended in a traceback | no hint for the user | a message and exit code 2 |
+| Events could appear twice and trends stayed empty after a reconnect | wrong timeline | checked against the event count, history reloaded |
+| The press said "empty" with a billet inside | misleading during low pressure | says what it waits for |
 
 ## Performance
 

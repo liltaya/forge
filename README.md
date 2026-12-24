@@ -84,8 +84,8 @@ flowchart LR
 | Energy balance error over one simulated hour | 4e-9 of the energy that went in |
 | Reference cases from closed forms, standards and hand calculations | 21, all within tolerance |
 | Coolant pump against the manufacturer's curves | head within 0.83 m, power within 48 W, suction head within 0.18 m |
-| Tests | 76 engine, 110 service, 16 interface, 12 browser |
-| Deliberate errors found by the tests | 31 of 32 |
+| Tests | 99 engine, 135 service, 19 interface, 12 browser |
+| Deliberate errors found by the tests | 81 of 82; [14 got through](docs/validation.md#mutation-checks) before the missing tests were written |
 | Engine speed | about 1600 times real time on one 2.3 GHz core |
 
 ## Limitations
