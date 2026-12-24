@@ -15,6 +15,7 @@ import numpy as np
 
 from forge.actions import Action
 from forge.alarms import AlarmEvent, AlarmMonitor
+from forge.energy import METER_PERIOD, Reading
 from forge.run import STEP, Run, Samples, finite
 from forge.store import TelemetryStore
 
@@ -60,6 +61,7 @@ class LiveSession:
         self._task: asyncio.Task[None] | None = None
         self._pending: list[Samples] = []
         self._pending_events: list[tuple[float, str, Any]] = []
+        self._pending_meter: list[Reading] = []
 
         self.running = False
         self.speed = 1.0
@@ -87,6 +89,7 @@ class LiveSession:
         async with self._lock:
             if self._task:
                 self._task.cancel()
+            self._pending_meter.append(self._run.meter())
             await self._flush()
         if self._task:
             await asyncio.gather(self._task, return_exceptions=True)
@@ -104,7 +107,10 @@ class LiveSession:
         run = await asyncio.to_thread(Run, parameters, seed=seed, warm=warm)
         async with self._lock:
             if self.session_id:
+                # The closing reading, so that the last part of a minute counts.
+                self._pending_meter.append(self._run.meter())
                 await self._flush()
+            opening = run.meter()
             first = await asyncio.to_thread(run.advance, 0.1)
             session_id = await asyncio.to_thread(
                 self._store.create_session,
@@ -122,6 +128,7 @@ class LiveSession:
             self._alarms = AlarmMonitor(warm=warm)
             self._latest = first.measured[-1]
             self._owed = 0.0
+            self._pending_meter.append(opening)
             self._publish([])
 
     # ------------------------------------------------------------ commands
@@ -147,6 +154,11 @@ class LiveSession:
             event = (self._run.time, "action", action.model_dump(mode="json"))
             self._pending_events.append(event)
             self._publish([event])
+
+    async def meter(self) -> tuple[int, list[Reading]]:
+        """The session, and its readings that are not stored yet, ending with now."""
+        async with self._lock:
+            return self.session_id, [*self._pending_meter, self._run.meter()]
 
     async def waveform(self, machine: str, *, sample_rate: float, count: int) -> Any:
         async with self._lock:
@@ -252,9 +264,20 @@ class LiveSession:
         return not self._subscribers and now - self._last_seen > IDLE_TIMEOUT
 
     async def _advance(self, seconds: float) -> None:
-        samples = await asyncio.to_thread(self._run.advance, seconds)
+        """Run forward, stopping at every whole minute to read the energy meter."""
         events: list[tuple[float, str, Any]] = []
-        if len(samples.time):
+        target = self._run.time + seconds
+        # Less than half a step rounds to nothing and would never finish.
+        while (remaining := target - self._run.time) >= STEP / 2:
+            minute = (self._run.time + STEP / 2) // METER_PERIOD + 1
+            to_reading = minute * METER_PERIOD - self._run.time
+            samples = await asyncio.to_thread(
+                self._run.advance, min(remaining, to_reading)
+            )
+            if to_reading <= remaining + STEP / 2:
+                self._pending_meter.append(self._run.meter())
+            if not len(samples.time):
+                continue
             self._latest = samples.measured[-1]
             recorded = samples.every(1.0)
             if len(recorded.time):
@@ -264,7 +287,7 @@ class LiveSession:
                         (event.time, "alarm", _alarm_data(event))
                         for event in self._alarms.update(float(t), row)
                     )
-            self._pending_events.extend(events)
+        self._pending_events.extend(events)
         self._publish(events)
 
     async def _flush(self) -> None:
@@ -280,6 +303,11 @@ class LiveSession:
         if events:
             await asyncio.to_thread(self._store.add_events, self.session_id, events)
             self._pending_events = []
+        if meter := self._pending_meter:
+            await asyncio.to_thread(
+                self._store.add_meter_readings, self.session_id, meter
+            )
+            self._pending_meter = []
 
 
 def _alarm_data(event: AlarmEvent) -> dict[str, Any]:

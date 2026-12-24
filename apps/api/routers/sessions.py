@@ -1,7 +1,8 @@
-"""Stored sessions: listing, series, events and export"""
+"""Stored sessions: listing, series, events, energy and export"""
 
 from __future__ import annotations
 
+import asyncio
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, HTTPException, Query, Response
@@ -9,7 +10,13 @@ from fastapi import Path as PathParameter
 from fastapi.responses import StreamingResponse
 
 from apps.api.dependencies import Live, Store
-from apps.api.schemas.history import EventResponse, SeriesResponse, SessionResponse
+from apps.api.schemas.history import (
+    EnergyResponse,
+    EventResponse,
+    SeriesResponse,
+    SessionResponse,
+)
+from forge.energy import DEMAND_INTERVALS, EnergyReport, analyse
 from forge.store import Series
 
 router = APIRouter(prefix="/api/sessions", tags=["sessions"])
@@ -79,6 +86,25 @@ def events(
     after: Annotated[int, Query(ge=0, le=MAX_ID)] = 0,
 ) -> list[dict[str, Any]]:
     return store.list_events(session_id, after=after)
+
+
+@router.get("/{session_id}/energy", response_model=EnergyResponse)
+async def energy(
+    session_id: SessionId,
+    store: Store,
+    live: Live,
+    interval: Annotated[int, Query(description="demand interval in seconds")] = 900,
+) -> EnergyReport:
+    if interval not in DEMAND_INTERVALS:
+        raise HTTPException(
+            status_code=422, detail=f"interval must be one of {DEMAND_INTERVALS}"
+        )
+    # The live session also gets what is not written yet, and the running minute.
+    current, recent = await live.meter()
+    readings = await asyncio.to_thread(store.list_meter_readings, session_id)
+    if session_id == current:
+        readings.extend(recent)
+    return analyse(readings, interval)
 
 
 @router.get("/{session_id}/export.{fmt}")

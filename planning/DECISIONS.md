@@ -2,7 +2,7 @@
 
 Status is `accepted` when built and tested, `proposed` when waiting for me.
 
-The AI assistant chose and wrote D01 to D11 during stage 1, and D13 after it. I have not confirmed them
+The AI assistant chose and wrote D01 to D11 during stage 1, and D13 and D14 after it. I have not confirmed them
 yet. When I have checked one, I add my name and the date to it, or replace it.
 
 ## D01 The engine is a C++ library called in-process through pybind11
@@ -144,4 +144,27 @@ Accepted, 23 Dec 2026. Follows from D12, C6.
   001 was rerun and its report says what moved.
 - **Not from the catalogue:** the loop resistance, the motor data, and how much head
   cavitation takes away.
+
+## D14 Energy comes from the engine's counters, not from power samples
+
+Accepted, 23 Dec 2026.
+
+- **Considered:** integrating the stored power readings (one per second), integrating
+  the 10 Hz samples before they are thinned, or copying the engine's energy counters.
+- **Why counters:** the engine already integrates each consumer's power for its energy
+  balance, with the same RK4 as everything else. A copy of those states once per
+  simulated minute costs one small row. Integrating one-per-second readings of a load
+  that switches between 4 and 17 kW was 2.5 % off over two minutes (measured, see
+  `docs/validation.md`).
+- **Readings on whole minutes:** the live loop splits its advance there. Demand
+  intervals of 1, 5 and 15 minutes then need no interpolation.
+- **Peak demand ignores an interval that was not finished.** A short average is not
+  comparable with a full one, and a utility does not bill one either.
+- **The tariff lives in the browser.** It is two numbers that belong to the person at
+  the screen, not to a session. The defaults are examples and are labelled so. Cost
+  is computed in `apps/web/src/energy.ts` and tested there.
+- **Cost:** a session that ends abnormally, without the closing reading, loses up to
+  one minute of energy from its report.
+- **Not built:** time-of-use prices, power factor, and reactive power. The motor model
+  has a current but no phase angle worth billing.
 

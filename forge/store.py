@@ -1,4 +1,4 @@
-"""Telemetry storage: raw readings, rollups and events"""
+"""Telemetry storage: raw readings, rollups, events and meter readings"""
 
 from __future__ import annotations
 
@@ -79,6 +79,19 @@ events = sa.Table(
     sa.Column("t", sa.Float, nullable=False),
     sa.Column("kind", sa.String(16), nullable=False),
     sa.Column("data", sa.JSON, nullable=False),
+)
+
+# Cumulative energy counters of the engine, once per simulated minute and at the end
+# of a session. forge/energy.py turns their differences into demand and totals.
+meter_readings = sa.Table(
+    "meter_readings",
+    metadata,
+    sa.Column(
+        "session_id", sa.ForeignKey("sessions.id", ondelete="CASCADE"), primary_key=True
+    ),
+    sa.Column("t", sa.Float, primary_key=True),
+    sa.Column("counters", sa.JSON, nullable=False),
+    sqlite_with_rowid=False,
 )
 
 
@@ -246,6 +259,20 @@ class TelemetryStore:
             with self._engine.begin() as connection:
                 connection.execute(events.insert(), values)
 
+    def add_meter_readings(
+        self, session_id: int, rows: Iterable[tuple[float, dict[str, float]]]
+    ) -> None:
+        """Store readings. A second reading for the same instant replaces the first."""
+        values = [
+            {"session_id": session_id, "t": t, "counters": counters}
+            for t, counters in rows
+        ]
+        if values:
+            with self._engine.begin() as connection:
+                connection.execute(
+                    meter_readings.insert().prefix_with("OR REPLACE"), values
+                )
+
     def delete_session(self, session_id: int) -> None:
         with self._engine.begin() as connection:
             result = connection.execute(
@@ -375,6 +402,18 @@ class TelemetryStore:
                 target.mean.append(mean)
                 target.maximum.append(high)
         return [series[index] for index in wanted]
+
+    def list_meter_readings(
+        self, session_id: int
+    ) -> list[tuple[float, dict[str, float]]]:
+        self.get_session(session_id)
+        with self._engine.connect() as connection:
+            rows = connection.execute(
+                sa.select(meter_readings.c.t, meter_readings.c.counters)
+                .where(meter_readings.c.session_id == session_id)
+                .order_by(meter_readings.c.t)
+            )
+            return [(float(t), dict(counters)) for t, counters in rows]
 
     def list_events(self, session_id: int, *, after: int = 0) -> list[dict[str, Any]]:
         self.get_session(session_id)

@@ -167,3 +167,28 @@ def test_newer_schema_is_refused(tmp_path: Path) -> None:
     engine.dispose()
     with pytest.raises(RuntimeError, match="schema 99"):
         TelemetryStore(path)
+
+
+def test_meter_readings_round_trip_and_leave_with_their_session(
+    store: TelemetryStore,
+) -> None:
+    session = new_session(store)
+    store.add_meter_readings(session, [(0.0, {"P-401": 0.0}), (60.0, {"P-401": 9e4})])
+    # A retry, or a closing reading on a whole minute, writes the same instant again.
+    store.add_meter_readings(
+        session, [(60.0, {"P-401": 9.5e4}), (97.5, {"P-401": 1e5})]
+    )
+    assert store.list_meter_readings(session) == [
+        (0.0, {"P-401": 0.0}),
+        (60.0, {"P-401": 9.5e4}),
+        (97.5, {"P-401": 1e5}),
+    ]
+
+    store.delete_session(session)
+    with pytest.raises(SessionNotFoundError):
+        store.list_meter_readings(session)
+    with store._engine.connect() as connection:
+        assert (
+            connection.execute(sa.text("SELECT count(*) FROM meter_readings")).scalar()
+            == 0
+        )

@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { EXAMPLE_TARIFF, cost, parseTariff, ticks, timeTicks } from '../src/energy';
 import { clock, reading } from '../src/format';
 import { receive, useLive } from '../src/live';
 import { parse } from '../src/route';
@@ -118,6 +119,38 @@ describe('state of a machine', () => {
     expect(equipmentLevel(f, 'P-401')).toBe('alarm');
     expect(equipmentLevel(f, 'CV-101')).toBe('normal');
     expect(worst(['missing', 'warning'])).toBe('warning');
+  });
+});
+
+describe('energy', () => {
+  it('prices energy, parts and the peak separately', () => {
+    const report = { energy_kwh: 12, parts: 400, peak_kw: 9.5 };
+    expect(cost(report, { energyPrice: 0.1, demandPrice: 12 })).toEqual({
+      energy: expect.closeTo(1.2), perPart: expect.closeTo(0.003), demandPerMonth: expect.closeTo(114),
+    });
+  });
+
+  it('does not invent a price for what was not measured', () => {
+    const none = cost({ energy_kwh: 0.2, parts: 0, peak_kw: null }, EXAMPLE_TARIFF);
+    expect(none.perPart).toBeNull();
+    expect(none.demandPerMonth).toBeNull();
+  });
+
+  it('keeps a stored tariff only if it is one', () => {
+    expect(parseTariff('{"energyPrice":0.14,"demandPrice":0}')).toEqual({ energyPrice: 0.14, demandPrice: 0 });
+    for (const bad of [null, '', 'x', '{}', '{"energyPrice":-1,"demandPrice":3}', '{"energyPrice":"1","demandPrice":3}']) {
+      expect(parseTariff(bad)).toEqual(EXAMPLE_TARIFF);
+    }
+  });
+
+  it('draws axes with round numbers that cover the data', () => {
+    expect(ticks(9.9)).toEqual([0, 2, 4, 6, 8, 10]);
+    expect(ticks(17.2)).toEqual([0, 5, 10, 15, 20]);
+    expect(ticks(0.31)).toEqual([0, 0.1, 0.2, 0.3, 0.4]);
+    expect(ticks(0)).toEqual([0, 1]);
+    expect(timeTicks(0, 4865)).toEqual([0, 900, 1800, 2700, 3600, 4500]);
+    expect(timeTicks(0, 130)).toEqual([0, 60, 120]);
+    expect(timeTicks(0, 86400).at(-1)).toBe(86400);
   });
 });
 

@@ -48,6 +48,11 @@ await press('Whole session');
 await page.waitForTimeout(3000);
 await shot('telemetry');
 
+await open('#/energy', 2500);
+await press('5 min');
+await page.waitForTimeout(1500);
+await shot('energy');
+
 await open('#/lab', 1500);
 await press('Run experiment');
 await page.locator('.lab-results').waitFor({ timeout: 90000 });

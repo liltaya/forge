@@ -20,9 +20,9 @@ Xeon, Linux, GCC 13 and Python 3.13.
 | Engine, GCC 13 | `ctest --test-dir build/dev` | 76 of 76 |
 | Engine, Clang 18 | the same with `-DCMAKE_CXX_COMPILER=clang++` | 76 of 76 |
 | Engine under ASan and UBSan | `-DENABLE_SANITIZERS=ON` | 76 of 76, no reports |
-| Service | `pytest` | 97 of 97 |
-| Interface logic | `npm test` in `apps/web` | 12 of 12 |
-| Browser, with axe on four screens | `npm run e2e` in `apps/web` | 10 of 10 |
+| Service | `pytest` | 109 of 109 |
+| Interface logic | `npm test` in `apps/web` | 16 of 16 |
+| Browser, with axe on five screens | `npm run e2e` in `apps/web` | 12 of 12 |
 
 Not run yet: macOS, a real GPU, and the CI workflow itself, which needs the repository
 on GitHub.
@@ -61,6 +61,22 @@ on GitHub.
 - **Billets.** Fed = finished + in the cell at every second for half an hour of
   overload, and no two billets come closer than the set spacing.
 
+## Energy report
+
+The energy screen does not integrate power readings. The engine carries one energy
+counter per consumer as a state of the model, the same counters that the energy
+balance above uses, and the service copies them on every whole simulated minute.
+
+| Check | Result |
+|---|---|
+| Report total against the difference of the engine counters, 47.5 min | equal to 12 digits |
+| The same total from the cell power signal at 10 samples per second | 7.724 against 7.728 kWh, 0.05 % apart |
+| Mean of the stored one-per-second power against the meter, 2 min | 9.51 against 9.75 kW, 2.5 % apart |
+| Sum of the demand intervals against the total, at 1, 5 and 15 min | equal to 12 digits |
+
+The third row is the reason for the counters. The hydraulic unit switches between 4
+and 17 kW, and 120 samples of that miss the mean by more than a tariff would forgive.
+
 ## Step size and method
 
 `python experiments/step_size.py`, 20 simulated minutes from cold, compared with RK4 at
@@ -87,13 +103,14 @@ balance and a longer stable step, not better temperatures.
 
 ## Do the tests notice a wrong model?
 
-Nineteen errors were put into the code on purpose, one at a time, and the suites were
-run against each.
+24 errors were put into the code on purpose, one at a time, and the suites were run
+against each.
 
 | Where | Errors | Found |
 |---|---|---|
 | Engine: pump torque, suction head, cooler heat, fan law, bearing load, forming work, copper coefficient, rotor loss, stored gas energy, shaft fan | 10 | 9, then 10 after a test for the shaft fan was added |
 | Service: idle pause, event counter, alarm stream, client check, content policy, experiment lock, spectrum unit, experiment curves, write buffer | 9 | 8 |
+| Energy: unwritten readings left out, no reading on whole minutes, no closing reading, unfinished interval counted as peak, one consumer dropped | 5 | 4, then 5 after a test for the whole minutes was added |
 
 The one that is not found, keeping rows that were already written, does no harm to the
 data because writing twice is allowed. It would show as growing memory.
@@ -124,7 +141,7 @@ found is worth more than the pass count:
 | Engine | 1.25 microseconds per step, about 1600 times real time | `build/dev/engine/forge_bench` |
 | Experiment, two runs of two hours with warm-up | 15 s | `time forge run examples/scenarios/pump-motor-overheats.json` |
 | 3D overview | 206 draw calls, 192,000 triangles per frame with shadows | `node scripts/draws.mjs` |
-| JavaScript before the 3D view | 111 kB compressed, then 456 kB for three.js | `npm run build` |
+| JavaScript before the 3D view | 114 kB compressed, then 454 kB for three.js | `npm run build` |
 | Heap after 20 changes between screens | 23 MB, the same as at the start | browser check |
 
 Frame rate is not reported, because the only renderer available was a software one.

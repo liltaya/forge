@@ -145,6 +145,13 @@ class Run:
         with self._lock:
             return self._simulation.energy()
 
+    def meter(self) -> tuple[float, dict[str, float]]:
+        """The time and the cumulative counters: joules, and finished parts."""
+        with self._lock:
+            counters: dict[str, float] = dict(self._simulation.energy())
+            counters["parts"] = float(self._simulation.view()["parts_done"])
+            return round(self._simulation.time - self._origin, 6), counters
+
     @property
     def energy_residual(self) -> float:
         with self._lock:

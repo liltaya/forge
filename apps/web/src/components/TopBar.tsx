@@ -11,6 +11,7 @@ const SCREENS: [Screen, string][] = [
   ['overview', 'Overview'],
   ['inspect', 'Inspector'],
   ['telemetry', 'Telemetry'],
+  ['energy', 'Energy'],
   ['lab', 'Scenario lab'],
 ];
 const SPEEDS = [1, 5, 20, 60, 200];

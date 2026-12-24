@@ -2,12 +2,13 @@ import { useEffect } from 'react';
 import { TopBar } from './components/TopBar';
 import { connect, useLive } from './live';
 import { useRoute } from './route';
+import { Energy } from './screens/Energy';
 import { Inspector } from './screens/Inspector';
 import { Lab } from './screens/Lab';
 import { Overview } from './screens/Overview';
 import { Telemetry } from './screens/Telemetry';
 
-const TITLES = { overview: 'Overview', inspect: 'Inspector', telemetry: 'Telemetry', lab: 'Scenario lab' };
+const TITLES = { overview: 'Overview', inspect: 'Inspector', telemetry: 'Telemetry', energy: 'Energy', lab: 'Scenario lab' };
 
 export function App() {
   const { screen, equipment } = useRoute();
@@ -22,7 +23,8 @@ export function App() {
         : screen === 'overview' ? <Overview />
           : screen === 'inspect' ? <Inspector equipment={equipment} />
             : screen === 'telemetry' ? <Telemetry />
-              : <Lab />}
+              : screen === 'energy' ? <Energy />
+                : <Lab />}
     </div>
   );
 }
