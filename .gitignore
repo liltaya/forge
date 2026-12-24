@@ -38,5 +38,5 @@ data/
 *.db-shm
 *.log
 
-# Private study notes, kept out of the public repository
+# Personal notes
 learning/

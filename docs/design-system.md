@@ -1,17 +1,15 @@
 # Design system
 
-## Idea
+## Principle
 
 The interface follows the rule used in control rooms (ISA-101, high-performance
 HMI): normal is grey. Colour means "look here". A healthy cell is almost
 monochrome, so one amber tag is visible from across the room.
 
-That rule decides most questions:
-
-- Running equipment is not green. It has no status colour at all.
-- Cyan marks only what the person selected or can act on.
+- Running equipment has no status colour. It is not green.
+- Cyan marks what is selected or can be acted on.
 - Amber is a warning, red is an alarm, and both also carry a shape.
-- The 3D scene uses material colours that stay out of the way of amber and red.
+- Material colours in the 3D scene stay clear of amber and red.
 
 ## Colour
 
@@ -40,14 +38,10 @@ with its scale.
 
 ## Type
 
-The same two families as my portfolio site, so the projects read as one body of
-work.
-
-- **Big Shoulders** for the wordmark, screen titles and equipment tags. It comes
-  from Chicago's industrial signage. It has no tabular figures, so it never carries
-  a live number.
-- **Instrument Sans** for everything else. Readings use its tabular figures, and
-  dense tables use its condensed width axis.
+- **Big Shoulders** for the wordmark, screen titles and equipment tags. It has no
+  tabular figures, so it never carries a live number.
+- **Instrument Sans** for everything else, with tabular figures for readings and its
+  condensed width axis for dense tables.
 
 Sizes: 11, 12, 13, 15, 20, 28 and 44 px. Sentence case everywhere. Units follow the
 value in the muted ink.
@@ -78,9 +72,9 @@ collapses to icons.
 - Anything without a model behind it (cabinets, trays, barriers) is scenery and
   cannot be selected.
 
-## Honesty in the interface
+## Labels
 
 - Readings are called "simulated readings". True model values appear only in the
   scenario laboratory and are labelled as such.
 - A missing reading is shown as "no data", never as the last value or zero.
-- Predictions will have their own label and an interval (stage 2).
+- Predictions, once there are any, carry their own label and an interval.

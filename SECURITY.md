@@ -22,10 +22,9 @@ not be connected to real equipment or exposed to a network.
 - Anyone with an account on the same machine can use the API.
 - Engine snapshots are raw memory. They stay inside the process and are never read from
   a file or accepted through the API.
-- Dependencies are not audited automatically yet. That is planned for M31, together
-  with a full threat model.
+- Dependencies are not audited automatically.
 
 ## Reporting
 
-Open an issue. If the problem should not be public, write to the address on my GitHub
-profile instead.
+Open an issue, or write to the address on my GitHub profile if the problem should not
+be public.

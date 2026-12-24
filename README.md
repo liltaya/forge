@@ -1,23 +1,24 @@
 # FORGE
 
-FORGE simulates a small aluminium forging cell and shows it as a live 3D model. A
-conveyor feeds warm billets to two robots and a hydraulic press, and a coolant loop
-keeps the die, the hydraulic oil and the largest motor from overheating. You can run
-the cell, break it, and watch the damage travel from machine to machine.
+FORGE simulates an aluminium forging cell and shows it as a live 3D model. A conveyor
+feeds hot billets to two robots and a hydraulic press, and a coolant loop keeps the die,
+the hydraulic oil and the largest motor from overheating. You can run the cell, inject
+faults, and follow how they spread from machine to machine.
 
 ![Overview of the cell after the coolant pump has tripped: billets queue on the belt, the press is held because the die is too hot, and three machines carry warning or alarm marks](docs/images/overview.png)
 
-The picture above is one fault: something blocks the cooling air of the 1.5 kW pump
-motor. It takes about 40 minutes to trip. Then the coolant stops, the die heats up, the press
-interlock holds, and the belt fills. Nothing in the code describes that chain. It
-comes out of the coupled equations.
+The picture shows one fault. The cooling air of the 1.5 kW pump motor is blocked, and
+after 43 minutes the motor trips. The coolant stops, the die heats up, the press
+interlock holds, and the belt fills. None of that chain is scripted: it follows from the
+coupled equations. [Experiment 001](docs/experiments/001-blocked-pump-motor.md) has the
+numbers.
 
-It is a simulation for learning. There is no real plant behind it, the parameters are
-typical values and not measurements, and it must never be connected to equipment.
+FORGE is an educational simulation. There is no physical plant behind it, and it must not
+be connected to equipment.
 
-## Run it
+## Quickstart
 
-Requires Python 3.12 or newer, Node 22, CMake 3.22 and a C++20 compiler.
+Requires Python 3.12, Node 22, CMake 3.22 and a C++20 compiler, on macOS or Linux.
 
 ```bash
 git clone https://github.com/liltaya/forge.git
@@ -29,81 +30,73 @@ pip install -e .
 forge serve
 ```
 
-Open <http://127.0.0.1:8000>. The first start takes a few seconds, because the cell is
-warmed up by two simulated hours of production.
-
-Scenarios also run without the interface:
+Open <http://127.0.0.1:8000>. Scenarios also run from the command line:
 
 ```bash
 forge run examples/scenarios/pump-motor-overheats.json
 ```
 
-## What it does
+## Screens
 
 | Screen | Shows |
 |---|---|
-| Overview | the cell in 3D with temperature, power, flow and sensor views; readings, faults and a timeline of events |
-| Inspector | one machine, taken apart if it has parts worth seeing; readings, set points, vibration spectrum, motor data |
-| Telemetry | up to four signals on synchronised charts, limits, events, comparison with an earlier session, CSV and JSON export |
-| Energy | energy, peak demand and load factor of a session, cost with your own tariff, shares by machine, and the energy balance of the cell |
-| Scenario lab | an experiment run twice from the same seed, with and without the fault, and the order in which readings changed |
-
-![Energy screen: energy, peak demand, load factor and cost of a session, a bar chart of mean power per five minutes that drops after the pump trip, shares by machine and the energy balance](docs/images/energy.png)
+| Overview | the cell in 3D with temperature, power, flow and sensor views, key readings, alarms and a timeline |
+| Inspector | one machine with its parts, readings, set points, vibration spectrum and motor data |
+| Telemetry | up to four signals on synchronised charts, comparison with an earlier session, CSV and JSON export |
+| Energy | consumption, peak demand and load factor, cost with an editable tariff, shares by machine, energy balance |
+| Scenario lab | the same run with and without a fault, and the order in which readings diverged |
 
 ![Scenario lab: a diagram of the machines the fault reached and after how long, a table comparing the healthy run with the faulty one, and six charts](docs/images/lab.png)
 
-## How it works
+## Architecture
 
-- **Engine, C++20.** Three induction motors with thermal models, a centrifugal pump
-  with cavitation, counter-flow heat exchangers, a hydraulic accumulator with
-  temperature-dependent leakage, bearing life, unbalance response, and the logic of
-  the line. 25 continuous states, fixed-step RK4 at 2 ms.
-- **Nine faults.** Each changes a physical parameter, never an output.
-- **Service, Python.** FastAPI streams the newest state over a WebSocket and stores
-  one reading per signal and simulated second in SQLite, with rollups. Energy is not
-  integrated from those readings: the engine counts it, and the service stores the
-  counters once per simulated minute.
-- **Interface, TypeScript.** React and three.js. All machines are built in code; there
-  are no model files.
+```mermaid
+flowchart LR
+    Engine["Engine, C++20<br/>physics, sensors, faults"] -- pybind11 --> Service["Service, Python<br/>pacing, alarms, analysis"]
+    Service --> DB[("SQLite")]
+    Service -- "WebSocket, REST" --> Web["Interface, TypeScript<br/>React, three.js"]
+```
 
-The equations, parameters and limits of every model are in
-[docs/engineering-models.md](docs/engineering-models.md), the structure in
-[docs/architecture.md](docs/architecture.md), and the reasons for the main choices in
-[planning/DECISIONS.md](planning/DECISIONS.md).
+- **Engine.** 25 continuous states integrated with fixed-step RK4 at 2 ms: three induction
+  motors with thermal networks, a centrifugal pump with cavitation, heat exchangers, a
+  hydraulic accumulator with temperature-dependent leakage, bearing life and vibration.
+  Conveyor, press and robot logic runs between steps. Every heat and power flow is
+  metered, so the energy balance of a run can be checked.
+- **Faults.** Nine kinds. Each changes a physical parameter and never an output.
+- **Service.** FastAPI streams the newest state and stores one reading per signal and
+  simulated second, with rollups. Slow clients lose frames, not data.
+- **Interface.** All machines are built in code, without model files. Every moving part
+  reads the engine state.
 
-## Verified results
-
-| Check | Result |
+| Document | Content |
 |---|---|
-| Energy balance over one simulated hour | error of 4e-9 of the energy that went in |
-| Models against closed-form solutions, hand calculations and standards | 17 reference cases, all within their tolerance |
-| Coolant pump against the catalogue curves of a real pump | head within 0.83 m, power within 48 W, suction head within 0.18 m |
-| Engine tests with GCC and Clang, and under ASan and UBSan | 76 of 76 |
-| Service tests, browser tests including axe on every screen | 116 of 116, 12 of 12 |
-| Energy report against the engine's energy counters | equal to 12 digits |
+| [Engineering models](docs/engineering-models.md) | equations, parameters, assumptions and limits of every model |
+| [Architecture](docs/architecture.md) | requirements, boundaries, data flow, storage |
+| [Decisions](docs/decisions.md) | alternatives that were considered and what each choice costs |
+| [Validation](docs/validation.md) | reference cases, balances, mutation checks, defects found, open work |
+| [Design system](docs/design-system.md) | colour, type and layout rules of the interface |
+| [Roadmap](docs/roadmap.md) | next steps and known issues |
+
+## Results
+
+| Measure | Result |
+|---|---|
+| Energy balance error over one simulated hour | 4e-9 of the energy that went in |
+| Reference cases from closed forms, standards and hand calculations | 21, all within tolerance |
+| Coolant pump against the manufacturer's curves | head within 0.83 m, power within 48 W, suction head within 0.18 m |
+| Tests | 76 engine, 110 service, 16 interface, 12 browser |
+| Deliberate errors found by the tests | 31 of 32 |
 | Engine speed | about 1600 times real time on one 2.3 GHz core |
-| Deliberate errors put into the code to test the tests | 31 of 32 found, seven of them only after a test was added |
-
-Separate AI reviews found thirteen confirmed defects that all tests had missed, among
-them a pump with an efficiency of 135 % and a load factor of 145 %. They are fixed and listed.
-No person has reviewed the code yet.
-
-Details, commands and the defects are in
-[docs/validation.md](docs/validation.md).
 
 ## Limitations
 
-- Nothing is validated against a measurement. Only the coolant pump follows the
-  catalogue curves of a real pump, a Pedrollo CP 160B. Every other parameter is a
-  typical value.
-- Bearing and cavitation vibration levels are signal models, not predictions.
+- Only the coolant pump is tied to manufacturer data. Everything else uses typical
+  values, and nothing has been compared with a measurement.
 - The die runs colder than real aluminium forging dies, which are heated.
-- Heat exchangers react instantly, branch flows are fixed shares, the die is one
-  temperature.
-- One user on one machine. There is no authentication, so the server only listens on
-  loopback.
-- Anomaly detection, remaining-life estimates, replay and reports are planned and not
-  built. See [planning/IMPLEMENTATION_PLAN.md](planning/IMPLEMENTATION_PLAN.md).
+- Bearing and cavitation vibration levels are signal models, not predictions.
+- Heat exchangers react instantly, and the split of the coolant between its branches is
+  fixed.
+- There is no authentication, so the server only listens on loopback.
 
 ## Development
 
@@ -123,11 +116,14 @@ npx playwright install chromium && npm run e2e
 `npm run dev` in `apps/web` serves the interface with hot reload next to a running
 `forge serve`.
 
-## How it was made
+### Authorship
 
-The first version was written by an AI coding assistant from my brief.
-[AI_ASSISTANCE.md](AI_ASSISTANCE.md) says what the assistant did and what I did.
+I set the requirements and made the scope decisions in
+[D12](docs/decisions.md#d12-scope-after-the-first-stage). The code, tests and documents so
+far were written by an AI coding assistant to that brief and committed under my name, and
+the reviews in the validation report were automated. Pull requests state who wrote each
+change.
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+[MIT](LICENSE)

@@ -44,8 +44,7 @@ nothing carries heat to it.
 The delay. 43 minutes pass between cause and first consequence outside the pump, and
 in that time the only sign is one temperature. A warning at 120 °C comes 21 minutes
 after the fault, 22 minutes before the trip. That gap is what a maintenance model has
-to work with, and it is the reason stage 2 starts from slow trends and not from
-sudden deviations.
+to work with, so trends matter more than sudden deviations.
 
 ## Limits
 
@@ -53,9 +52,7 @@ The delay depends directly on two assumed numbers, the frame's heat capacity
 (8 kJ/K) and the share of cooling that survives (10 %). A real motor of this size
 could take half or twice as long. This experiment did not vary them.
 
-It also depends on how hard the motor works, and this report shows by how much. Its
-first version, with a pump made of typical numbers, had the trip after 63 minutes and
-553 parts. The pump was then fitted to a catalogue curve (see
-[engineering-models.md](../engineering-models.md)). That pump needs 1.3 kW at the
-shaft instead of 1.1 kW, the winding starts from 90 °C instead of 77 °C, and the same
-fault trips the motor 20 minutes earlier.
+It also depends on how hard the motor works. With the typical pump data used before the
+catalogue fit ([D13](../decisions.md#d13-coolant-pump-fitted-to-a-catalogue)) the shaft
+needed 1.1 kW instead of 1.3 kW, the winding started from 77 °C instead of 90 °C, and the
+same fault tripped the motor after 63 minutes, with 553 parts forged.
