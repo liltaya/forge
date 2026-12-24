@@ -113,7 +113,7 @@ def test_retention_thins_then_deletes(store: TelemetryStore) -> None:
         store.check_export(ids[1], [])
     # Nothing is left of the deleted one.
     with store._engine.connect() as connection:
-        orphans = connection.execute(
+        orphans: int = connection.execute(
             sa.text("SELECT count(*) FROM rollups WHERE session_id = :id"),
             {"id": ids[0]},
         ).scalar_one()

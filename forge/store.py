@@ -131,7 +131,7 @@ class TelemetryStore:
         sa.event.listen(self._engine, "connect", _configure_sqlite)
 
         with self._engine.begin() as connection:
-            found = connection.exec_driver_sql("PRAGMA user_version").scalar_one()
+            found: int = connection.exec_driver_sql("PRAGMA user_version").scalar_one()
             if found not in (0, SCHEMA_VERSION):
                 raise RuntimeError(
                     f"{path} uses schema {found}, this version needs {SCHEMA_VERSION}"
@@ -291,10 +291,10 @@ class TelemetryStore:
         """
         newest_first = sa.select(sessions.c.id).order_by(sessions.c.id.desc())
         with self._engine.begin() as connection:
-            ids = list(connection.scalars(newest_first))
+            ids: list[int] = list(connection.scalars(newest_first))
             expired = ids[keep_sessions:]
             connection.execute(sessions.delete().where(sessions.c.id.in_(expired)))
-            thinned = list(
+            thinned: list[int] = list(
                 connection.scalars(
                     sa.select(sessions.c.id).where(
                         sessions.c.id.in_(ids[keep_raw:]), sessions.c.raw_kept
