@@ -123,7 +123,7 @@ tbody td { color: var(--ink); }
 
 .demand { padding: 10px 14px 6px; background: var(--panel); }
 .demand figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 20px; margin-bottom: 14px; }
-.demand output { color: var(--ink); }
+.demand-told { color: var(--ink); }
 .demand-plot { position: relative; height: 220px; margin-left: 34px; }
 .demand-line { position: absolute; left: 0; right: 0; border-top: 1px solid var(--line); }
 .demand-line i { position: absolute; right: calc(100% + 8px); top: -9px; color: var(--mute); font-size: 12px; }

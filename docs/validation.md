@@ -20,7 +20,7 @@ Xeon, Linux, GCC 13 and Python 3.13.
 | Engine, GCC 13 | `ctest --test-dir build/dev` | 76 of 76 |
 | Engine, Clang 18 | the same with `-DCMAKE_CXX_COMPILER=clang++` | 76 of 76 |
 | Engine under ASan and UBSan | `-DENABLE_SANITIZERS=ON` | 76 of 76, no reports |
-| Service | `pytest` | 109 of 109 |
+| Service | `pytest` | 116 of 116 |
 | Interface logic | `npm test` in `apps/web` | 16 of 16 |
 | Browser, with axe on five screens | `npm run e2e` in `apps/web` | 12 of 12 |
 
@@ -103,14 +103,15 @@ balance and a longer stable step, not better temperatures.
 
 ## Do the tests notice a wrong model?
 
-24 errors were put into the code on purpose, one at a time, and the suites were run
+32 errors were put into the code on purpose, one at a time, and the suites were run
 against each.
 
 | Where | Errors | Found |
 |---|---|---|
 | Engine: pump torque, suction head, cooler heat, fan law, bearing load, forming work, copper coefficient, rotor loss, stored gas energy, shaft fan | 10 | 9, then 10 after a test for the shaft fan was added |
 | Service: idle pause, event counter, alarm stream, client check, content policy, experiment lock, spectrum unit, experiment curves, write buffer | 9 | 8 |
-| Energy: unwritten readings left out, no reading on whole minutes, no closing reading, unfinished interval counted as peak, one consumer dropped | 5 | 4, then 5 after a test for the whole minutes was added |
+| Energy, chosen by the session that wrote the code: unwritten readings left out, no reading on whole minutes, no closing reading on reset, unfinished interval counted as peak, one consumer dropped | 5 | 4, then 5 after a test for the whole minutes was added |
+| Energy, chosen by the reviewing session: no closing reading on stop, readings dropped after a failed write, live readings in every session's report, opening reading also in the old session, half-step tolerance removed, closing reading on reset, load factor inverted, heat flows swapped | 8 | 3, then 8 after five tests were added |
 
 The one that is not found, keeping rows that were already written, does no harm to the
 data because writing twice is allowed. It would show as growing memory.
@@ -133,6 +134,17 @@ found is worth more than the pass count:
 | Alarm delay restarted between warning and alarm | a value could stay high without an alarm | rewritten, tested |
 | Shutdown could store an action twice and lose seconds | wrong history | tested |
 | Every write scanned the whole session | 0.5 s per write after two days | uses the key, tested by query plan |
+
+A third AI session reviewed the pump and energy changes before they were proposed for
+merging:
+
+| Finding | Consequence | Now |
+|---|---|---|
+| Load factor divided the average of the whole session by a peak of complete intervals | 145 % for a session whose busiest interval was unfinished | mean of the complete intervals over the peak, tested |
+| A step that ended half an engine step before a whole minute skipped the meter reading | two neighbouring minutes shared one averaged demand | decided from where the run stopped, tested |
+| Stopping after a failed start raised a second error | the database was not closed | tested |
+| A stored reading without a counter would make the report fail | older sessions would break as soon as the counters change | such readings are ignored, tested |
+| A failed request would leave the previous session's numbers on screen | wrong numbers next to an error | the report is cleared; found by reading, not tested in a browser |
 
 ## Performance
 

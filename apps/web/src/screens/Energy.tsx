@@ -39,13 +39,15 @@ export function Energy() {
         const next = await api.energy(session, interval);
         if (wanted) { setReport(next); setError(''); }
       } catch (reason) {
-        if (wanted) setError((reason as Error).message);
+        // Numbers of another session, or of a moment ago, must not stay on screen.
+        if (wanted) { setReport(null); setError((reason as Error).message); }
       }
       if (wanted && session === live) timer = window.setTimeout(load, 2000);
     };
     void load();
     return () => { wanted = false; window.clearTimeout(timer); };
   }, [session, interval, live]);
+  useEffect(() => setReport(null), [session]);
 
   const price = (key: keyof Tariff, label: string, unit: string, step: number) => (
     <label>
@@ -110,7 +112,8 @@ export function Energy() {
 
       {shown ? <Report report={shown} tariff={tariff} registry={registry} /> : (
         <section className="lab-empty">
-          <h2>{report ? 'No energy readings' : 'Reading the meter'}</h2>
+          <h2>{report ? 'No energy readings' : error ? 'No report' : 'Reading the meter'}</h2>
+          {!report && error && <p>{error}</p>}
           {report && (
             <p>
               This session has no meter readings. Sessions recorded before the energy screen existed
@@ -134,11 +137,11 @@ function Report({ report, tariff, registry }: { report: EnergyReport; tariff: Ta
     ['Electrical energy', report.energy_kwh.toFixed(2), 'kWh', `in ${duration(report.end - report.start)}`],
     ['Average power', report.average_kw === null ? 'n/a' : report.average_kw.toFixed(2), 'kW', ''],
     ['Peak demand', report.peak_kw === null ? 'n/a' : report.peak_kw.toFixed(2), 'kW', peakNote],
-    ['Load factor', report.load_factor === null ? 'n/a' : (100 * report.load_factor).toFixed(0), '%', 'average over peak'],
+    ['Load factor', report.load_factor === null ? 'n/a' : (100 * report.load_factor).toFixed(0), '%', `mean of the full ${span} intervals over the peak`],
     ['Energy per part', report.energy_per_part_wh === null ? 'n/a' : report.energy_per_part_wh.toFixed(1), 'Wh', `${report.parts} parts`],
     ['Energy cost', money(price.energy), '$', 'this session'],
     ['Cost per part', price.perPart === null ? 'n/a' : (100 * price.perPart).toFixed(2), 'cents', 'energy only'],
-    ['Demand charge', money(price.demandPerMonth), '$', 'per month, if this peak stands'],
+    ['Demand charge', money(price.demandPerMonth), '$', `per month, if this ${span} peak stands`],
   ];
 
   return (
@@ -180,7 +183,7 @@ function Demand({ report }: { report: EnergyReport }) {
     <figure className="demand">
       <figcaption>
         <h3>Demand: mean power per {report.interval / 60} min, in kW</h3>
-        <output>{hover ? '' : peak ? 'Peak, ' : 'Latest, '}{describe(told)}</output>
+        <p className="demand-told">{hover ? '' : peak ? 'Peak, ' : 'Latest, '}{describe(told)}</p>
       </figcaption>
       <div className="demand-plot" aria-hidden="true" onMouseLeave={() => setHover(null)}>
         {marks.map((mark) => (

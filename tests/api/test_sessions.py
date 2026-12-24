@@ -244,6 +244,48 @@ def test_energy_report_of_a_finished_session(client: TestClient, session: int) -
     assert fifteen["energy_kwh"] == pytest.approx(report["energy_kwh"])
 
 
+def test_a_minute_reached_by_an_odd_step_still_gets_its_reading(
+    client: TestClient,
+) -> None:
+    # 0.1 + 179.899 s is half an engine step short of the third minute. The engine
+    # rounds up and stops on the minute, and the reading must not be skipped.
+    client.post("/api/live/reset", json={"name": "odd"})
+    client.post("/api/live/run", json={"running": False})
+    for seconds in (179.899, 60, 60):
+        assert (
+            client.post("/api/live/step", json={"seconds": seconds}).status_code == 204
+        )
+    session = client.get("/api/live").json()["session"]
+    time.sleep(1.3)
+    client.post("/api/live/reset", json={"name": "next"})
+    report = client.get(
+        f"/api/sessions/{session}/energy", params={"interval": 60}
+    ).json()
+    assert [one["end"] for one in report["intervals"]] == [
+        60.0,
+        120.0,
+        180.0,
+        240.0,
+        300.0,
+    ]
+    demands = [one["demand_kw"] for one in report["intervals"]]
+    assert len({round(demand, 6) for demand in demands}) == 5
+
+
+def test_a_report_belongs_to_one_session(client: TestClient, session: int) -> None:
+    before = client.get(
+        f"/api/sessions/{session}/energy", params={"interval": 60}
+    ).json()
+
+    # The next session uses another seed and runs for longer than the first.
+    client.post("/api/live/reset", json={"name": "next", "seed": 2})
+    client.post("/api/live/step", json={"seconds": 200})
+    after = client.get(
+        f"/api/sessions/{session}/energy", params={"interval": 60}
+    ).json()
+    assert after == before
+
+
 def test_energy_report_refuses_what_it_cannot_do(
     client: TestClient, session: int
 ) -> None:

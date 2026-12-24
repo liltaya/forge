@@ -89,7 +89,8 @@ class LiveSession:
         async with self._lock:
             if self._task:
                 self._task.cancel()
-            self._pending_meter.append(self._run.meter())
+            if self.session_id:  # not after a start that failed
+                self._pending_meter.append(self._run.meter())
             await self._flush()
         if self._task:
             await asyncio.gather(self._task, return_exceptions=True)
@@ -274,7 +275,11 @@ class LiveSession:
             samples = await asyncio.to_thread(
                 self._run.advance, min(remaining, to_reading)
             )
-            if to_reading <= remaining + STEP / 2:
+            # Where the run really stopped decides, not where it was sent: the
+            # engine rounds half a step up and can reach a minute that the
+            # arithmetic above just misses.
+            now = self._run.time
+            if abs(now - round(now / METER_PERIOD) * METER_PERIOD) < STEP / 2:
                 self._pending_meter.append(self._run.meter())
             if not len(samples.time):
                 continue

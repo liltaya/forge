@@ -159,7 +159,10 @@ Accepted, 23 Dec 2026.
 - **Readings on whole minutes:** the live loop splits its advance there. Demand
   intervals of 1, 5 and 15 minutes then need no interpolation.
 - **Peak demand ignores an interval that was not finished.** A short average is not
-  comparable with a full one, and a utility does not bill one either.
+  comparable with a full one, and a utility does not bill one either. The load factor
+  is the mean of the complete intervals over that peak, so it cannot exceed one. The
+  first version divided the average of the whole session by the peak, and a review
+  showed 145 % for a session whose busiest interval was the unfinished one.
 - **The tariff lives in the browser.** It is two numbers that belong to the person at
   the screen, not to a session. The defaults are examples and are labelled so. Cost
   is computed in `apps/web/src/energy.ts` and tested there.

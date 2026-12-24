@@ -21,7 +21,7 @@ public at <https://github.com/liltaya/forge>. Checkpoint A is decided (D12 in
 | 12 to 15 | bindings, storage, live session, API, twin runs | 97 tests |
 | 16 to 21 | interface with four screens | 12 logic tests, 10 browser tests, screenshots inspected |
 | 34 | coolant pump fitted to the catalogue curves of a Pedrollo CP 160B | 4 engine tests against 23 catalogue points |
-| 22 | energy screen: totals, demand, cost, shares, balance | report equals the engine counters to 12 digits; 12 new service tests, 4 logic tests, 2 browser tests |
+| 22 | energy screen: totals, demand, cost, shares, balance | report equals the engine counters to 12 digits; 19 new service tests, 4 logic tests, 2 browser tests |
 
 Results and commands are in `docs/validation.md`.
 
@@ -41,6 +41,9 @@ These happened to the assistant while it built stage 1.
 - The first browser test of the energy screen failed because the report only saw
   meter readings that were already in the database, up to a second late. The report
   now also takes the readings that wait in memory, and a test asks for it at once.
+- A third AI review of the pump and energy changes found five more defects before
+  anything was merged, among them a load factor of 145 %. The list is in
+  `docs/validation.md`.
 - Two separate AI reviews found ten defects that the tests had missed. The list is in
   `docs/validation.md`.
 

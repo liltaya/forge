@@ -17,6 +17,7 @@ import numpy as np
 METER_PERIOD = 60.0  # s between stored readings
 DEMAND_INTERVALS = (60, 300, 900)  # s, every one a multiple of the meter period
 CONSUMERS = ("HPU-301", "P-401", "CV-101", "CT-401", "robots")
+HEAT_PATHS = ("billet_heat", "forming_work", "rejected_heat")
 JOULES_PER_KWH = 3.6e6
 
 Reading = tuple[float, dict[str, float]]
@@ -45,7 +46,7 @@ class EnergyReport:
     average_kw: float | None
     peak_kw: float | None
     peak_start: float | None
-    load_factor: float | None
+    load_factor: float | None  # mean demand of the complete intervals over the peak
     balance: dict[str, float]
     intervals: list[Interval]
 
@@ -55,12 +56,18 @@ def analyse(readings: Sequence[Reading], interval: int) -> EnergyReport:
 
     The peak is the highest demand of a complete interval. An interval that the
     session did not finish is reported and left out of the peak, because a short
-    average is not comparable with a full one.
+    average is not comparable with a full one. The load factor leaves it out as
+    well, so that it cannot exceed one.
+
+    A reading that lacks a counter, from a version that counted something else, is
+    ignored.
     """
     if interval not in DEMAND_INTERVALS:
         raise ValueError(f"interval must be one of {DEMAND_INTERVALS}")
     # Two readings of the same instant are the same reading.
-    ordered = list(dict(sorted(readings, key=lambda reading: reading[0])).items())
+    needed = {*CONSUMERS, *HEAT_PATHS, "parts"}
+    usable = [reading for reading in readings if needed <= reading[1].keys()]
+    ordered = list(dict(sorted(usable, key=lambda reading: reading[0])).items())
     if len(ordered) < 2:
         start = ordered[0][0] if ordered else 0.0
         return EnergyReport(
@@ -90,7 +97,8 @@ def analyse(readings: Sequence[Reading], interval: int) -> EnergyReport:
     edges = np.clip(edges, start, end)
     edges = edges[np.concatenate(([True], np.diff(edges) > 1e-6))]
     joules = np.interp(edges, times, electrical)
-    counted = np.interp(edges, times, parts)
+    # Rounded before the difference, so the intervals add up to the total.
+    counted = np.round(np.interp(edges, times, parts))
     intervals = [
         Interval(
             start=float(a),
@@ -107,6 +115,10 @@ def analyse(readings: Sequence[Reading], interval: int) -> EnergyReport:
 
     complete = [one for one in intervals if one.complete]
     peak = max(complete, key=lambda one: one.demand_kw, default=None)
+    load_factor = None
+    if peak and peak.demand_kw > 0:
+        mean_demand = sum(one.demand_kw for one in complete) / len(complete)
+        load_factor = mean_demand / peak.demand_kw
 
     def moved(name: str) -> float:
         return (last[name] - first[name]) / JOULES_PER_KWH
@@ -135,7 +147,7 @@ def analyse(readings: Sequence[Reading], interval: int) -> EnergyReport:
         average_kw=average,
         peak_kw=peak.demand_kw if peak else None,
         peak_start=peak.start if peak else None,
-        load_factor=average / peak.demand_kw if peak and peak.demand_kw > 0 else None,
+        load_factor=load_factor,
         balance=balance,
         intervals=intervals,
     )

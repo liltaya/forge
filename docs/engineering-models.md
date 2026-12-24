@@ -102,7 +102,9 @@ with the cube of the flow, and the square that the first version used was off by
 0.6 m.
 
 The loop resistance is not from a catalogue. It is chosen so that this pump delivers
-2 L/s.
+2 L/s in the cell. There the motor is not fully loaded and turns 1.3 % faster than the
+3450 1/min of the catalogue, so at the working point head and shaft power lie about
+3 % above the printed curves. The affinity laws carry the curves to that speed.
 
 **Assumptions and limits.** A catalogue curve is the manufacturer's statement with a
 tolerance (EN ISO 9906 Grade 3B), not a measurement of one pump. The intensity curve

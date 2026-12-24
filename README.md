@@ -79,14 +79,14 @@ The equations, parameters and limits of every model are in
 | Models against closed-form solutions, hand calculations and standards | 17 reference cases, all within their tolerance |
 | Coolant pump against the catalogue curves of a real pump | head within 0.83 m, power within 48 W, suction head within 0.18 m |
 | Engine tests with GCC and Clang, and under ASan and UBSan | 76 of 76 |
-| Service tests, browser tests including axe on every screen | 109 of 109, 12 of 12 |
+| Service tests, browser tests including axe on every screen | 116 of 116, 12 of 12 |
 | Energy report against the engine's energy counters | equal to 12 digits |
 | Engine speed | about 1600 times real time on one 2.3 GHz core |
-| Deliberate errors put into the code to test the tests | 23 of 24 found, two of them only after a test was added |
+| Deliberate errors put into the code to test the tests | 31 of 32 found, seven of them only after a test was added |
 
-Two separate AI reviews of the first version found ten real defects that all tests had
-missed, among them a pump with an efficiency of 135 %. They are fixed and listed. No
-person has reviewed the code yet.
+Separate AI reviews found thirteen confirmed defects that all tests had missed, among
+them a pump with an efficiency of 135 % and a load factor of 145 %. They are fixed and listed.
+No person has reviewed the code yet.
 
 Details, commands and the defects are in
 [docs/validation.md](docs/validation.md).
