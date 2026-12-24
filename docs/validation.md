@@ -16,8 +16,8 @@ Linux, GCC 13 and Python 3.13.
 | Engine, Clang 18 | the same with `-DCMAKE_CXX_COMPILER=clang++` | 76 of 76 |
 | Engine under ASan and UBSan | `-DENABLE_SANITIZERS=ON` | 76 of 76, no reports |
 | Service | `pytest` | 110 of 110 |
-| Interface logic | `npm test` in `apps/web` | 16 of 16 |
-| Browser, with axe on five screens | `npm run e2e` in `apps/web` | 12 of 12 |
+| Interface logic | `npm test` in `web` | 16 of 16 |
+| Browser, with axe on five screens | `npm run e2e` in `web` | 12 of 12 |
 
 CI runs all of them on Ubuntu, and the engine and service suites on macOS as well.
 

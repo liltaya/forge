@@ -43,8 +43,8 @@ cmake.version = ">=3.22"
 cmake.build-type = "Release"
 cmake.define.FORGE_PYTHON = "ON"
 cmake.define.BUILD_TESTING = "OFF"
-wheel.packages = ["forge", "apps"]
-sdist.exclude = ["apps/web", "learning", "data"]
+wheel.packages = ["forge"]
+sdist.exclude = ["web", "learning", "data"]
 build-dir = "build/{wheel_tag}"
 
 [tool.mypy]
@@ -60,4 +60,4 @@ timeout = 180
 extend-select = ["I", "B", "UP"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["apps", "forge"]
+known-first-party = ["forge"]

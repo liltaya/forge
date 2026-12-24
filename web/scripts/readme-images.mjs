@@ -4,7 +4,7 @@
 import { chromium } from '@playwright/test';
 
 const base = process.env.FORGE_URL ?? 'http://127.0.0.1:8000';
-const out = '../../docs/images';
+const out = '../docs/images';
 const post = async (path, body) => {
   const response = await fetch(`${base}/api/live/${path}`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),

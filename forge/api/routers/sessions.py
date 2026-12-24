@@ -9,8 +9,8 @@ from fastapi import APIRouter, HTTPException, Query, Response
 from fastapi import Path as PathParameter
 from fastapi.responses import StreamingResponse
 
-from apps.api.dependencies import Live, Store
-from apps.api.schemas.history import (
+from forge.api.dependencies import Live, Store
+from forge.api.schemas.history import (
     EnergyResponse,
     EventResponse,
     SeriesResponse,
@@ -36,7 +36,7 @@ def _split(value: str) -> list[str]:
 
 
 # These run in FastAPI's thread pool because SQLite calls block. A missing session
-# becomes a 404 in apps/api/main.py.
+# becomes a 404 in forge/api/main.py.
 
 
 @router.get("", response_model=list[SessionResponse])

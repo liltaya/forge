@@ -9,10 +9,10 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, WebSocket
 from starlette.websockets import WebSocketDisconnect
 
-from apps.api.dependencies import Live
-from apps.api.schemas.live import ResetRequest, RunRequest, SpeedRequest, StepRequest
-from apps.api.security import require_local_request
 from forge.actions import Action
+from forge.api.dependencies import Live
+from forge.api.schemas.live import ResetRequest, RunRequest, SpeedRequest, StepRequest
+from forge.api.security import require_local_request
 from forge.live import LiveSession, Subscriber
 from forge.registry import MACHINES
 from forge.spectrum import amplitude_spectrum

@@ -19,8 +19,8 @@ _engine*.so
 
 # Node
 node_modules/
-apps/web/test-results/
-apps/web/playwright-report/
+web/test-results/
+web/playwright-report/
 
 # Editors
 .vscode/

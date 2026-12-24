@@ -7,7 +7,7 @@ service paces it, stores readings and streams frames, and a browser draws them.
 
 | # | Requirement | Checked by |
 |---|---|---|
-| R1 | Every number on screen comes from the engine or is computed from it | a test that forbids random numbers in `apps/web` |
+| R1 | Every number on screen comes from the engine or is computed from it | a test that forbids random numbers in `web` |
 | R2 | Same parameters, seed and actions give the same run, bit for bit | snapshot and determinism tests |
 | R3 | Energy in equals energy out plus energy stored | an energy meter per flow, compared with the stored energy in the tests |
 | R4 | Each model states its units, assumptions, limits and a reference case | [engineering-models.md](engineering-models.md), [validation.md](validation.md) |
@@ -22,7 +22,7 @@ dynamics, finite elements and controller tuning.
 
 ```mermaid
 flowchart LR
-    subgraph Browser["Browser (apps/web)"]
+    subgraph Browser["Browser (web)"]
         Store["live store<br/>newest frame, readings, events"]
         Scene["3D cell<br/>React Three Fiber"]
         Panels["panels and charts"]
@@ -31,7 +31,7 @@ flowchart LR
     end
 
     subgraph Service["Python service"]
-        API["apps/api<br/>FastAPI, loopback only"]
+        API["forge/api<br/>FastAPI, loopback only"]
         Live["forge.live<br/>pacing, fan-out"]
         Exp["forge.experiment<br/>twin runs"]
         Alarms["forge.alarms"]
@@ -62,10 +62,10 @@ flowchart LR
 | `engine/` | physics, sensors, faults, time steps | Python, wall time, storage |
 | `forge/run.py` | the engine, a run's own clock | databases, clients |
 | `forge/live.py` | pacing, persistence, subscribers | HTTP |
-| `forge/store.py` | tables and queries | the engine, except its version |
+| `forge/store.py` | tables and queries | the physics; it only copies the engine version and signal table into each session |
 | `forge/energy.py` | arithmetic on meter readings | the engine, the database, prices |
-| `apps/api` | HTTP, validation, access | physics |
-| `apps/web` | frames and series | how they were computed |
+| `forge/api/` | HTTP, validation, access | physics |
+| `web/` | frames and series | how they were computed |
 
 ## The step
 

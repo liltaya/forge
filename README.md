@@ -26,7 +26,7 @@ cd forge
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -e .
-(cd apps/web && npm ci && npm run build)
+(cd web && npm ci && npm run build)
 forge serve
 ```
 
@@ -102,18 +102,18 @@ flowchart LR
 
 ```bash
 pip install -e ".[dev]"
-ruff check . && ruff format --check . && mypy forge apps tests
+ruff check . && ruff format --check . && mypy forge tests
 pytest
 
 cmake -S . -B build/dev && cmake --build build/dev
 ctest --test-dir build/dev --output-on-failure
 
-cd apps/web
+cd web
 npm test
 npx playwright install chromium && npm run e2e
 ```
 
-`npm run dev` in `apps/web` serves the interface with hot reload next to a running
+`npm run dev` in `web` serves the interface with hot reload next to a running
 `forge serve`.
 
 ### Authorship

@@ -8,12 +8,12 @@ from dataclasses import asdict
 import numpy as np
 from fastapi import APIRouter, HTTPException
 
-from apps.api.schemas.history import (
+from forge.actions import Scenario
+from forge.api.schemas.history import (
     DepartureResponse,
     ExperimentResponse,
     RunResponse,
 )
-from forge.actions import Scenario
 from forge.experiment import Result, compare
 from forge.registry import SIGNALS
 from forge.run import finite
