@@ -46,6 +46,7 @@ flowchart LR
 | `forge/run.py` | the engine, a run's own clock | databases, clients |
 | `forge/live.py` | pacing, persistence, subscribers | HTTP |
 | `forge/store.py` | tables and queries | the engine, except its version |
+| `forge/energy.py` | arithmetic on meter readings | the engine, the database, prices |
 | `apps/api` | HTTP, validation, access | physics |
 | `apps/web` | frames and series | how they were computed |
 
@@ -86,6 +87,7 @@ erDiagram
     sessions ||--o{ readings : "1 per signal and second"
     sessions ||--o{ rollups : "10 s, 60 s and 300 s"
     sessions ||--o{ events : "alarms and actions"
+    sessions ||--o{ meter_readings : "energy counters, 1 per minute"
 ```
 
 A missing row means nothing was recorded. A row with an empty value means the sensor
@@ -95,6 +97,14 @@ visible at every zoom level.
 
 The key of the readings is (session, signal, time), so one signal over a time range is
 one contiguous read, and a write names every signal so that it uses the whole key too.
+
+Energy has its own path. The engine integrates the electrical power of each consumer
+as a state of the model. The live loop stops at every whole simulated minute, copies
+those counters into `meter_readings`, and once more when a session closes.
+`forge/energy.py` turns differences of readings into totals, demand per interval and
+the energy balance, so every number is an exact mean over its interval, as with a
+utility meter. Peak demand only counts intervals that were completed. For the live
+session the report also uses the readings that are not written yet.
 
 A session ends after 24 simulated hours, about 70 MB. Raw readings are kept for the
 five newest sessions, rollups and events for a hundred.

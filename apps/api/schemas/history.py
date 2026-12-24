@@ -37,6 +37,31 @@ class EventResponse(BaseModel):
     data: dict[str, Any]
 
 
+class IntervalResponse(BaseModel):
+    start: float
+    end: float
+    energy_kwh: float
+    demand_kw: float
+    parts: int
+    complete: bool
+
+
+class EnergyResponse(BaseModel):
+    start: float
+    end: float
+    interval: int
+    energy_kwh: float
+    consumers: dict[str, float]
+    parts: int
+    energy_per_part_wh: float | None
+    average_kw: float | None
+    peak_kw: float | None
+    peak_start: float | None
+    load_factor: float | None
+    balance: dict[str, float]
+    intervals: list[IntervalResponse]
+
+
 class DepartureResponse(BaseModel):
     signal: str
     equipment: str

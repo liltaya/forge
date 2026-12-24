@@ -1,5 +1,5 @@
 import type {
-  Action, Experiment, LiveEvent, Registry, Scenario, Series, SessionInfo, SpectrumData,
+  Action, EnergyReport, Experiment, LiveEvent, Registry, Scenario, Series, SessionInfo, SpectrumData,
 } from './types';
 
 export class ApiError extends Error {}
@@ -56,6 +56,8 @@ export const api = {
         max_points: String(points),
       })}`,
     ),
+  energy: (session: number, interval: number) =>
+    request<EnergyReport>(`/api/sessions/${session}/energy?interval=${interval}`),
   exportUrl: (session: number, format: 'csv' | 'json', signals: string[]) =>
     `/api/sessions/${session}/export.${format}?${new URLSearchParams({ signals: signals.join(',') })}`,
   experiment: (scenario: Scenario) => post<Experiment>('/api/experiments', scenario),

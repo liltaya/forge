@@ -163,6 +163,32 @@ export interface SessionInfo {
   raw_kept: boolean;
 }
 
+export interface EnergyInterval {
+  start: number;
+  end: number;
+  energy_kwh: number;
+  demand_kw: number;
+  parts: number;
+  complete: boolean;
+}
+
+/** Differences of the engine's energy counters. See forge/energy.py. */
+export interface EnergyReport {
+  start: number;
+  end: number;
+  interval: number;
+  energy_kwh: number;
+  consumers: Record<string, number>;
+  parts: number;
+  energy_per_part_wh: number | null;
+  average_kw: number | null;
+  peak_kw: number | null;
+  peak_start: number | null;
+  load_factor: number | null;
+  balance: Record<string, number>;
+  intervals: EnergyInterval[];
+}
+
 export type Action =
   | ({ type: 'controls' } & Partial<Controls>)
   | { type: 'fault'; kind: string; target: string; severity: number; ramp: number }

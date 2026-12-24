@@ -94,7 +94,7 @@ test('changing screens leaves no errors behind', async ({ page, request }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await openPaused(page, request, '#/overview');
-  for (const hash of ['#/inspect/P-401', '#/inspect/PR-301', '#/telemetry', '#/overview', '#/lab']) {
+  for (const hash of ['#/inspect/P-401', '#/inspect/PR-301', '#/telemetry', '#/energy', '#/overview', '#/lab']) {
     await page.waitForTimeout(1500);
     await page.evaluate((next) => { window.location.hash = next; }, hash);
   }
@@ -102,7 +102,28 @@ test('changing screens leaves no errors behind', async ({ page, request }) => {
   expect(errors).toEqual([]);
 });
 
-for (const hash of ['#/overview', '#/inspect/P-401', '#/telemetry', '#/lab']) {
+test('the energy screen shows what the meter counted', async ({ page, request }) => {
+  await openPaused(page, request, '#/energy');
+  await live(request, 'step', { seconds: 150 });
+  const { session } = await (await request.get('/api/live')).json();
+  const report = await (await request.get(`/api/sessions/${session}/energy?interval=60`)).json();
+
+  await page.getByRole('button', { name: '1 min' }).click();
+  const figure = (label: string) => page.locator('.figures div', { hasText: label }).locator('b');
+  await expect(figure('Electrical energy')).toHaveText(report.energy_kwh.toFixed(2));
+  await expect(figure('Peak demand')).toHaveText(report.peak_kw.toFixed(2));
+
+  // Two full minutes and the half minute that is not finished.
+  await page.getByText(/intervals as a table/).click();
+  await expect(page.locator('.demand tbody tr')).toHaveCount(report.intervals.length);
+  await expect(page.locator('.demand tbody tr').last()).toContainText('not full');
+
+  // A price typed in is used at once.
+  await page.getByRole('spinbutton', { name: /^Energy/ }).fill('0.5');
+  await expect(figure('Energy cost')).toHaveText((report.energy_kwh * 0.5).toFixed(2));
+});
+
+for (const hash of ['#/overview', '#/inspect/P-401', '#/telemetry', '#/energy', '#/lab']) {
   test(`no accessibility violations on ${hash}`, async ({ page, request }) => {
     await openPaused(page, request, hash);
     await page.waitForTimeout(1000);
