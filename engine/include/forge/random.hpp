@@ -6,10 +6,9 @@
 
 namespace forge {
 
-// Counter-based noise: the value depends only on (seed, stream, index), never on
-// how many numbers were drawn before. Two runs that differ in one fault therefore
-// see the same disturbances and the same sensor noise, and a snapshot does not
-// have to store any generator state.
+// Counter-based noise: the value depends only on (seed, stream, index). Two runs that
+// differ in one fault see the same disturbances and sensor noise, and a snapshot needs
+// no generator state.
 
 constexpr std::uint64_t mix64(std::uint64_t x) {
     x += 0x9e3779b97f4a7c15ULL;

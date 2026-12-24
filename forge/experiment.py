@@ -84,8 +84,8 @@ def run_scenario(scenario: Scenario, *, include_faults: bool = True) -> Result:
 
 
 def _advance_to(run: Run, time: float, pieces: list[Samples]) -> None:
-    # At most ten minutes at a time, so a long run does not hold every sample. Less
-    # than half a step rounds to nothing and would never finish.
+    # Ten minutes at a time bounds the sample buffer. Less than half a step rounds to
+    # zero steps.
     while (remaining := time - run.time) >= STEP / 2:
         pieces.append(run.advance(min(remaining, 600.0)).every(RECORD_PERIOD))
 

@@ -1,6 +1,5 @@
-// Small vocabulary for building machines out of primitives. Everything returns a
-// positioned BufferGeometry, and `merge` joins the pieces that share a material so
-// a machine costs a handful of draw calls instead of a hundred.
+// Primitives for building machines. Each returns a positioned BufferGeometry, and
+// `merge` joins pieces that share a material to keep draw calls low.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';

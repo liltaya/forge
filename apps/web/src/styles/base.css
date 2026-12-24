@@ -1,5 +1,5 @@
 /* Normal is grey. Colour means "look here": cyan for selection and actions, amber
-   for warnings, red for alarms. See planning/DESIGN_SYSTEM.md. */
+   for warnings, red for alarms. See docs/design-system.md. */
 
 :root {
   color-scheme: dark;

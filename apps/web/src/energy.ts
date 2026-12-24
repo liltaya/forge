@@ -1,6 +1,6 @@
 import type { EnergyReport } from './types';
 
-/** Prices are inputs of the person at the screen. The defaults are examples. */
+/** Prices entered on screen. The defaults are examples. */
 export interface Tariff {
   energyPrice: number; // per kWh
   demandPrice: number; // per kW of peak demand and month
@@ -18,7 +18,7 @@ export function parseTariff(text: string | null): Tariff {
   return EXAMPLE_TARIFF;
 }
 
-// Storage can be switched off in the browser. The tariff then lasts for the visit.
+// Without browser storage the tariff lasts for the visit.
 export function loadTariff(): Tariff {
   try { return parseTariff(localStorage.getItem(KEY)); } catch { return EXAMPLE_TARIFF; }
 }
