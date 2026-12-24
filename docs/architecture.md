@@ -34,19 +34,17 @@ flowchart LR
         API["forge/api<br/>FastAPI, loopback only"]
         Live["forge.live<br/>pacing, fan-out"]
         Exp["forge.experiment<br/>twin runs"]
-        Alarms["forge.alarms"]
         Run["forge.run<br/>one simulation, one clock"]
         DB["forge.store"]
         API --> Live
         API --> Exp
         API --> DB
         Live --> Run
-        Live --> Alarms
         Live --> DB
         Exp --> Run
     end
 
-    Engine["C++ engine<br/>models, plant, sensors"]
+    Engine["C++ engine<br/>models, plant, sensors, alarms"]
     File[("SQLite")]
 
     Run -- "pybind11" --> Engine
@@ -55,11 +53,28 @@ flowchart LR
     Panels -- "REST: actions, history" --> API
 ```
 
+### Without the service
+
+`npm run build:demo` replaces the service by the engine itself, compiled to WebAssembly.
+The result is a static site.
+
+```mermaid
+flowchart LR
+    Panels["panels, charts, 3D cell"] <-- "@backend" --> Client["backend/browser.ts"]
+    Client <-- messages --> Worker["Web Worker<br/>pacing, readings, events"]
+    Worker -- embind --> Engine["C++ engine as WebAssembly"]
+```
+
+Screens only know the interface in `web/src/backend/types.ts`. The demo starts from a
+stored warm state, keeps its readings in memory, and leaves out the energy report and the
+scenario lab, which need the service.
+
 ## Boundaries
 
 | Part | Knows about | Does not know about |
 |---|---|---|
-| `engine/` | physics, sensors, faults, time steps | Python, wall time, storage |
+| `engine/` | physics, sensors, faults, alarms, time steps | Python, JavaScript, wall time, storage |
+| `bindings/` | the engine's tables and state as objects | what they are used for |
 | `forge/run.py` | the engine, a run's own clock | databases, clients |
 | `forge/live.py` | pacing, persistence, subscribers | HTTP |
 | `forge/store.py` | tables and queries | the physics; it only copies the engine version and signal table into each session |
@@ -84,7 +99,7 @@ fills the values the sensors read, so readings and equations share one source. T
 ## A frame
 
 Every 50 ms of wall time the live loop asks the engine for `speed x elapsed` seconds,
-keeps the readings that fall on whole simulated seconds, updates the alarms and
+keeps the readings that fall on whole simulated seconds, passes them to the alarm monitor and
 publishes one frame of about 2.5 kB. Each client has a queue of four frames; when it is
 full the oldest goes. Once per second pending readings and events are written in one
 transaction.
