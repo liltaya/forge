@@ -12,7 +12,8 @@ const BALANCE: [string, string, string][] = [
   ['billet_heat', 'in', 'Heat taken from the hot billets'],
   ['forming_work', 'out', 'Work left in the forged parts'],
   ['to_air', 'out', 'Heat given to the hall air'],
-  ['stored', 'kept', 'Stored in the machines'],
+  ['stored', 'kept', 'Stored in metal, oil and water'],
+  ['unaccounted', '', 'Not accounted for'],
 ];
 
 /** Totals, demand and cost of one session, read from the engine's energy counters. */
@@ -261,6 +262,9 @@ function Machines({ report, registry }: { report: EnergyReport; registry: Regist
   );
 }
 
+// Rounded to 0.00 a small error would look like a perfect balance.
+const amount = (kwh: number) => (kwh !== 0 && Math.abs(kwh) < 0.005 ? kwh.toExponential(0) : kwh.toFixed(2));
+
 function Balance({ report }: { report: EnergyReport }) {
   return (
     <table className="balance">
@@ -271,13 +275,14 @@ function Balance({ report }: { report: EnergyReport }) {
           <tr key={key} data-side={side}>
             <th>{label}</th>
             <td>{side}</td>
-            <td>{(report.balance[key] ?? 0).toFixed(2)}</td>
+            <td>{amount(report.balance[key] ?? 0)}</td>
           </tr>
         ))}
       </tbody>
       <tfoot>
         <tr><td colSpan={3} className="hint">
-          Stored is what went in minus what went out.
+          Stored energy is calculated from temperatures, speeds and pressures, not from the flows.
+          The last row is therefore the error of the simulation.
         </td></tr>
       </tfoot>
     </table>

@@ -55,7 +55,7 @@ export function Press({ explode = 0 }: { explode?: number }) {
     };
   }, []);
 
-  useCell(({ cell, frame }) => {
+  useCell(({ frame }) => {
     const travel = (signalValue(frame, 'PR-301.ram_travel') ?? 0) / 1000;
     if (ram.current) {
       const goal = DIE.face + 0.02 + STROKE - travel + explode * 0.35;
@@ -63,7 +63,6 @@ export function Press({ explode = 0 }: { explode?: number }) {
     }
     const hot = signalValue(frame, 'PR-301.die_temp');
     if (hot !== null) die.paint(hot);
-    void cell;
   });
 
   return (

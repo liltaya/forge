@@ -10,6 +10,7 @@ import { Spread } from './Spread';
 
 const HEALTHY = '#8a949b';
 const VARIANT = '#c9774a';
+const LINK_LOSS = 'communication_loss'; // a link is up or down, so it has no severity
 
 interface Form {
   kind: string;
@@ -45,14 +46,17 @@ function targets(kind: string, registry: Registry): string[] {
   }
 }
 
-export function toScenario(form: Form, name: string): Scenario {
+function toScenario(form: Form, name: string): Scenario {
   const actions: { at: number; action: Action }[] = [];
   if (form.feed !== 10 || form.pump !== 100) {
     actions.push({ at: 0, action: { type: 'controls', feed_interval: form.feed, pump_speed: form.pump / 100 } });
   }
   actions.push({
     at: form.start * 60,
-    action: { type: 'fault', kind: form.kind, target: form.target, severity: form.severity / 100, ramp: form.ramp * 60 },
+    action: {
+      type: 'fault', kind: form.kind, target: form.target, ramp: form.ramp * 60,
+      severity: form.kind === LINK_LOSS ? 1 : form.severity / 100,
+    },
   });
   return {
     name, seed: form.seed, duration: form.minutes * 60, actions,
@@ -126,7 +130,7 @@ export function Lab() {
         )}
         <p className="hint">{fault.mechanism}.</p>
         <div className="lab-pair">
-          {number('severity', 'Severity', '%', 5, 100, 5)}
+          {form.kind !== LINK_LOSS && number('severity', 'Severity', '%', 5, 100, 5)}
           {number('ramp', 'Builds up over', 'min', 0, 60)}
           {number('start', 'Starts after', 'min', 1, 200)}
           {number('minutes', 'Run for', 'min', 5, 240)}

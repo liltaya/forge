@@ -98,7 +98,7 @@ function CellPanel() {
         <h3>Production</h3>
         <dl className="facts">
           <div><dt>Parts forged since the warm-up began</dt><dd>{cell.parts_done}</dd></div>
-          <div><dt>Billets refused by a full belt</dt><dd>{cell.feeds_blocked}</dd></div>
+          <div><dt>Billets refused, no room on the belt</dt><dd>{cell.feeds_blocked}</dd></div>
           <div>
             <dt title="Energy in, minus energy out, minus energy stored, over energy in">Energy balance error</dt>
             <dd>{Math.abs(cell.energy_residual).toExponential(0)}</dd>

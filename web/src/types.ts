@@ -55,18 +55,18 @@ export interface Registry {
   max_speed: number;
 }
 
-export interface MachineView {
+interface MachineView {
   id: string;
   speed: number;
   torque: number;
   winding_temp: number;
   frame_temp: number;
-  damage: number;
+  life_used: number; // share of the rating life of the bearing
   loss: number;
   tripped: boolean;
 }
 
-export type Place = 'infeed' | 'robot_1' | 'press' | 'robot_2' | 'outfeed';
+type Place = 'infeed' | 'robot_1' | 'press' | 'robot_2' | 'outfeed';
 
 export interface BilletView {
   n: number;
@@ -76,7 +76,7 @@ export interface BilletView {
   forged: boolean;
 }
 
-export interface RobotView {
+interface RobotView {
   phase: string;
   tool: [number, number, number];
   power: number;
@@ -109,14 +109,10 @@ export interface CellView {
   pump_loaded: boolean;
   belt_speed: number;
   fan_speed: number;
-  npsh_margin: number;
-  cavitation: number;
   parts_done: number;
-  parts_fed: number;
   feeds_blocked: number;
   energy_residual: number;
   controls: Controls;
-  energy: Record<string, number>;
 }
 
 export interface LiveEvent {
@@ -127,18 +123,16 @@ export interface LiveEvent {
 
 export interface Frame {
   type: 'frame';
-  seq: number;
   session: number;
   t: number;
   running: boolean;
   speed: number;
   full: boolean;
-  lag: number;
+  problem: string | null; // why the run paused by itself
   values: (number | null)[];
   alarms: Record<string, Level>;
   events: LiveEvent[];
   event_count: number;
-  dropped?: number;
   cell: CellView;
 }
 
@@ -204,7 +198,7 @@ export interface Scenario {
   actions: { at: number; action: Action }[];
 }
 
-export interface RunResult {
+interface RunResult {
   summary: Record<string, number>;
   alarms: { time: number; signal: string; level: Level; value: number | null }[];
   values: Record<string, (number | null)[]>;
@@ -227,8 +221,6 @@ export interface Experiment {
 
 export interface SpectrumData {
   machine: string;
-  sample_rate: number;
-  waveform: number[];
   frequency: number[];
   amplitude: number[];
 }

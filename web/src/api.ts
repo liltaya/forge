@@ -2,7 +2,7 @@ import type {
   Action, EnergyReport, Experiment, LiveEvent, Registry, Scenario, Series, SessionInfo, SpectrumData,
 } from './types';
 
-export class ApiError extends Error {}
+class ApiError extends Error {}
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response;

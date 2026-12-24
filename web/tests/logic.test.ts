@@ -7,12 +7,12 @@ import { receive, useLive } from '../src/live';
 import { parse } from '../src/route';
 import { ARM, forward, solve } from '../src/scene/ik';
 import { POSITION } from '../src/scene/layout';
-import { equipmentLevel, worst } from '../src/status';
-import type { Frame } from '../src/types';
+import { activity, equipmentLevel, worst } from '../src/status';
+import type { CellView, Frame, Registry } from '../src/types';
 
 function frame(change: Partial<Frame> = {}): Frame {
   return {
-    type: 'frame', seq: 1, session: 1, t: 0, running: true, speed: 1, full: false, lag: 0, values: [1, null],
+    type: 'frame', session: 1, t: 0, running: true, speed: 1, full: false, problem: null, values: [1, null],
     alarms: {}, events: [], event_count: 0, cell: {} as Frame['cell'], ...change,
   };
 }
@@ -44,6 +44,7 @@ describe('robot arm', () => {
 
 describe('live frames', () => {
   beforeEach(() => {
+    vi.restoreAllMocks();
     vi.useFakeTimers();
     useLive.setState({
       frame: null, previous: null, readings: null, events: [], history: { t: [], values: [] }, registry: null,
@@ -58,16 +59,39 @@ describe('live frames', () => {
       ])),
     );
     receive(frame(), 0);
-    receive(frame({ seq: 2, t: 1, event_count: 1, events: [{ t: 1, kind: 'action', data: {} }] }), 50);
+    receive(frame({ t: 1, event_count: 1, events: [{ t: 1, kind: 'action', data: {} }] }), 50);
     expect(useLive.getState().events).toHaveLength(1);
     expect(fetched).not.toHaveBeenCalled();
 
     // Two events happened but this frame carries only one.
-    receive(frame({ seq: 9, t: 3, event_count: 3, events: [{ t: 3, kind: 'alarm', data: {} }] }), 100);
+    receive(frame({ t: 3, event_count: 3, events: [{ t: 3, kind: 'alarm', data: {} }] }), 100);
     return vi.advanceTimersByTimeAsync(1400).then(() => {
       expect(fetched).toHaveBeenCalledOnce();
       expect(useLive.getState().events).toHaveLength(3);
     });
+  });
+
+  it('shows an event once when the database was ahead of the socket', () => {
+    const event = (t: number) => ({ t, kind: 'alarm' as const, data: {} });
+    receive(frame(), 0);
+    useLive.setState({ events: [event(1), event(2), event(3)] }); // as just fetched
+    receive(frame({ t: 2, event_count: 2, events: [event(2)] }), 50);
+    receive(frame({ t: 3, event_count: 3, events: [event(3)] }), 100);
+    receive(frame({ t: 4, event_count: 4, events: [event(4)] }), 150);
+    expect(useLive.getState().events.map((one) => one.t)).toEqual([1, 2, 3, 4]);
+  });
+
+  it('fills the trend lines again after a lost connection', async () => {
+    const signals = [{ id: 'P-401.flow' }] as Registry['signals'];
+    useLive.setState({ registry: { signals } as Registry });
+    receive(frame({ t: 10 }), 0);
+    const fetched = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify([{ signal: 'P-401.flow', t: [9, 10, 11, 12], mean: [1, 2, 3, 4] }])),
+    );
+    receive(frame({ t: 13, values: [5] }), 50, true);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(fetched).toHaveBeenCalledOnce();
+    expect(useLive.getState().history).toEqual({ t: [9, 10, 11, 12, 13], values: [[1], [2], [3], [4], [5]] });
   });
 
   it('starts over when the session changes', () => {
@@ -79,17 +103,17 @@ describe('live frames', () => {
   });
 
   it('records history once per simulated second, whatever the frame rate', () => {
-    for (let i = 0; i <= 100; i++) receive(frame({ seq: i, t: i / 20 }), i * 50);
+    for (let i = 0; i <= 100; i++) receive(frame({ t: i / 20 }), i * 50);
     expect(useLive.getState().history.t).toEqual([0, 1, 2, 3, 4, 5]);
   });
 
   it('updates the numbers less often than the scene', () => {
-    receive(frame({ seq: 1 }), 1000);
-    receive(frame({ seq: 2 }), 1050);
-    expect(useLive.getState().frame?.seq).toBe(2);
-    expect(useLive.getState().readings?.seq).toBe(1);
-    receive(frame({ seq: 3 }), 1250);
-    expect(useLive.getState().readings?.seq).toBe(3);
+    const shown = () => [useLive.getState().frame?.speed, useLive.getState().readings?.speed];
+    receive(frame({ speed: 1 }), 1000);
+    receive(frame({ speed: 2 }), 1050);
+    expect(shown()).toEqual([2, 1]);
+    receive(frame({ speed: 3 }), 1250);
+    expect(shown()).toEqual([3, 3]);
   });
 });
 
@@ -119,6 +143,25 @@ describe('state of a machine', () => {
     expect(equipmentLevel(f, 'P-401')).toBe('alarm');
     expect(equipmentLevel(f, 'CV-101')).toBe('normal');
     expect(worst(['missing', 'warning'])).toBe('warning');
+  });
+});
+
+describe('press', () => {
+  const registry = { machines: [] } as unknown as Registry;
+  const shown = (change: Partial<CellView>) =>
+    activity(
+      frame({ cell: { machines: [], billets: [], robots: [{ phase: 'waiting' }], press: 'open_empty', press_hold: false, ...change } as unknown as CellView }),
+      'PR-301', registry,
+    );
+  const loaded = [{ place: 'press' }] as CellView['billets'];
+
+  it('says what it is waiting for', () => {
+    expect(shown({})).toBe('open, empty');
+    expect(shown({ press: 'dwell', billets: loaded })).toBe('dwell');
+    expect(shown({ press: 'open_done', billets: loaded })).toBe('open, full');
+    expect(shown({ billets: loaded, robots: [{ phase: 'clearing' }] as CellView['robots'] })).toBe('being loaded');
+    expect(shown({ billets: loaded })).toBe('waiting for pressure');
+    expect(shown({ billets: loaded, press_hold: true })).toBe('held, too hot');
   });
 });
 

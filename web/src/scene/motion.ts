@@ -5,7 +5,7 @@ import type { RootState } from '@react-three/fiber';
 import { useLive } from '../live';
 import type { CellView, Frame } from '../types';
 
-export interface Moment {
+interface Moment {
   frame: Frame;
   cell: CellView;
   before: CellView;

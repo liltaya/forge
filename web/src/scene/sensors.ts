@@ -4,7 +4,7 @@
 import type { Vec } from './geometry';
 import type { EquipmentId } from './layout';
 
-export interface SensorMark {
+interface SensorMark {
   name: string;
   equipment: EquipmentId;
   at: Vec;

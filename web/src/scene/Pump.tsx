@@ -6,7 +6,7 @@ import { SHAFT_SLOWDOWN, useCell } from './motion';
 import { Part } from './Part';
 
 // P-401: close-coupled centrifugal pump on a base frame. The axis is at y = 0.42.
-export const PUMP = { axis: 0.42, casing: 0.3, suction: 0.56, discharge: 0.78 };
+const PUMP = { axis: 0.42, casing: 0.3, suction: 0.56, discharge: 0.78 };
 
 function volute(): THREE.Shape {
   const shape = new THREE.Shape();
