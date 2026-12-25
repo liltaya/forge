@@ -128,14 +128,6 @@ cmake --build build/wasm
 `npm run dev` in `web` serves the interface with hot reload next to a running
 `forge serve`.
 
-### Authorship
-
-I set the requirements and made the scope decisions in
-[D12](docs/decisions.md#d12-scope-after-the-first-stage). The code, tests and documents so
-far were written by an AI coding assistant to that brief and committed under my name, and
-the reviews in the validation report were automated. Pull requests state who wrote each
-change.
-
 ## License
 
 [MIT](LICENSE)
