@@ -115,7 +115,7 @@ and the suites were run against each.
 | Engine | 10 | 10, one of them only after a test was added |
 | Service | 9 | 8; the ninth weakened a write buffer without changing a result |
 | Energy report, first set | 5 | 5, one after a test was added |
-| Energy report, second set by a separate reviewer | 8 | 8, five after tests were added |
+| Energy report, second set | 8 | 8, five after tests were added |
 
 31 of 32 in all, seven of them only because the check showed that a test was missing.
 
@@ -187,7 +187,7 @@ Frame rate has not been measured on a real GPU.
 These points need an engineer's own judgement or measurement and cannot be settled by the
 suites above.
 
-| Area | Why it needs a person |
+| Area | Why it is still open |
 |---|---|
 | Thermal resistances and capacities of motors, die and oil | every trip and delay time follows from them, and none comes from a data sheet |
 | Cavitation onset, head loss and noise level | chosen to give a plausible effect, not fitted to anything |
